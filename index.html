@@ -5,48 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>D&D Stronghold Builder</title>
 
-  <!-- Tailwind CSS mit CDN-Play-CDN (unterstützt config) -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            medieval: ['"MedievalSharp"', '"Cinzel Decorative"', 'Georgia', 'serif'],
-            cinzel: ['"Cinzel"', 'Georgia', 'serif'],
-          },
-          colors: {
-            'parchment': {
-              DEFAULT: '#f5e6c8',
-              light: '#fdf3e0',
-              bg: '#f0dfc0',
-              dark: '#d4b896',
-            },
-            'wood': {
-              DEFAULT: '#6b4c2a',
-              light: '#8b6340',
-              dark: '#4a3018',
-              text: '#3d2b1a',
-            },
-            'gold': {
-              DEFAULT: '#c9a84c',
-              light: '#e0c070',
-              dark: '#a07a30',
-            },
-          },
-          borderWidth: {
-            '3': '3px',
-          },
-        }
-      }
-    }
-  </script>
-
-  <!-- Google Fonts für medievale Schrift -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cinzel+Decorative:wght@700&display=swap" rel="stylesheet">
-
   <style>
     body {
       background-color: #8b6a40;
@@ -252,6 +210,9 @@
       color: inherit;
     }
   </style>
+  <link rel="stylesheet" href="./styles.css?v=2" />
+  <script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')!=='light');}catch{document.documentElement.classList.add('dark');}</script>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
 </head>
 <body>
   <!-- Print template – populated by React before window.print() -->
@@ -259,9 +220,12 @@
   <div id="root"></div>
 
   <!-- React + ReactDOM von CDN -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="./vendor/react.production.min.js"></script>
+  <script crossorigin src="./vendor/react-dom.production.min.js"></script>
 
+  <script src="./stronghold-core.js?v=2"></script>
+  <script src="./stronghold-storage.js?v=2"></script>
+  <script src="./stronghold-ui.js?v=2"></script>
   <script>
     // Mache React Hooks global verfügbar (wie im Original-Script erwartet)
     const { useState, useEffect, useMemo, useCallback, useRef } = React;
@@ -269,16 +233,16 @@
 
 // --- From constants.ts ---
 const TABS = [
-    { id: 'site', label: 'Site Selection', icon: '🏰' },
-    { id: 'rooms', label: 'Rooms', icon: '🏠' },
-    { id: 'walls', label: 'Walls', icon: '🧱' },
-    { id: 'staff', label: 'Staff', icon: '👥' },
+    { id: 'site', label: 'Standort', icon: '🏰' },
+    { id: 'rooms', label: 'Räume', icon: '🏠' },
+    { id: 'walls', label: 'Mauern', icon: '🧱' },
+    { id: 'staff', label: 'Personal', icon: '👥' },
     { id: 'social', label: 'Soziales', icon: '🤝' },
     { id: 'economy', label: 'Wirtschaft', icon: '💰' },
     { id: 'defense', label: 'Verteidigung', icon: '🛡️' },
-    { id: 'construction', label: 'Construction', icon: '🏗️' },
+    { id: 'construction', label: 'Bau & Aufträge', icon: '🏗️' },
     { id: 'enchantments', label: 'Verzauberungen', icon: '✨' },
-    { id: 'summary', label: 'Summary', icon: '📊' }
+    { id: 'summary', label: 'Übersicht', icon: '📊' }
 ];
 const PERK_LIST = {
     SMITHING: { id: "SMITHING", name: "Smithing", description: "Enables crafting of all forged items." },
@@ -977,6 +941,7 @@ const INITIAL_STATE = {
   siegeAssignments: {},
   ammoInventory: { bolt: 0, stone: 0, charge: 0 },
   constructionQueue: [],
+  mapImage: null,
 };
 const calculateConstructionTime = (baseCost) => {
     if (baseCost <= 0) return 0;
@@ -1050,14 +1015,21 @@ const computePureCost = (component) => {
 };
 
 const migrateState = (state) => {
-    if (!state) return state;
+    validateStrongholdState(state);
+    state = {...cloneStronghold(INITIAL_STATE), ...cloneStronghold(state), site:{...cloneStronghold(INITIAL_STATE.site), ...cloneStronghold(state.site)}};
+    state.mapImage = state.mapImage || null;
+    state.simulationLog = state.simulationLog || [];
+    state.staff = state.staff.map(member => ({...member, cr:numeric(member.cr), assignedJobId:member.assignedJobId || null}));
     const components = (state.components || []).map(c => ({
         ...c,
         pureCost: computePureCost(c),
+        constructionStatus: c.constructionStatus === 'completed_pending_ack' ? 'completed' : (c.constructionStatus || 'completed'),
+        jobSlots: (c.jobSlots || []).map(job=>({...job,filledBy:job.filledBy || null})),
     }));
     // Migrate walls: ensure all walls have pureCost (unscaled base value)
     const walls = (state.walls || []).map(w => ({
         ...w,
+        constructionStatus: w.constructionStatus === 'completed_pending_ack' ? 'completed' : (w.constructionStatus || 'completed'),
         pureCost: w.pureCost !== undefined ? w.pureCost : (() => {
             const wallType = w.type || w.material || 'stone';
             const costPerFt = WALL_COSTS[wallType] || 0;
@@ -1105,222 +1077,157 @@ const useStronghold = () => {
   const saveSlotsRef = useRef(saveSlots);
   useEffect(() => { saveSlotsRef.current = saveSlots; }, [saveSlots]);
 
+  const [storageStatus, setStorageStatus] = useState({phase:'loading',message:'Spielstände werden geladen…'});
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageNotice, setStorageNotice] = useState('');
+  const safetyBackupRef = useRef(null);
+  const persistenceTokenRef = useRef(0);
+
+  const setSlots = useCallback((slots) => {
+      saveSlotsRef.current = slots;
+      setSaveSlots(slots);
+  }, []);
+  const activateSlot = useCallback((slot) => {
+      const loaded = slot ? migrateState(slot.state) : cloneStronghold(INITIAL_STATE);
+      setState(loaded); stateRef.current = loaded;
+      const date=slot?.worldDate || null, simDate=slot?.lastSimulationDate || date;
+      setActiveSaveName(slot?.name || null);
+      setWorldDateState(date); worldDateRef.current=date;
+      setWorldDateLabelState(slot?.worldDateLabel || ''); worldDateLabelRef.current=slot?.worldDateLabel || '';
+      setLastSimulationDateState(simDate); lastSimulationDateRef.current=simDate;
+      setUndoStack(cloneStronghold(slot?.undoStack || []));
+  }, []);
+  const persistSlots = useCallback((slots, activeName) => {
+      const token=++persistenceTokenRef.current;
+      setStorageStatus({phase:'saving',message:'Wird gespeichert…'});
+      return StrongholdStorage.save({saves:slots,activeName,schemaVersion:STRONGHOLD_SAVE_VERSION,savedAt:new Date().toISOString()})
+          .then(()=>{if(token===persistenceTokenRef.current)setStorageStatus({phase:'saved',message:'Gespeichert auf diesem Gerät'});return true;})
+          .catch(error=>{if(token===persistenceTokenRef.current)setStorageStatus({phase:'error',message:error.message});return false;});
+  }, []);
   useEffect(() => {
-    try {
-        const oldStateRaw = localStorage.getItem('strongholdBuilder');
-        const savesRaw = localStorage.getItem('strongholdSaves');
-
-        if (oldStateRaw && !savesRaw) {
-            const oldState = JSON.parse(oldStateRaw);
-            const legacyWorldDate = localStorage.getItem('worldDate') || null;
-            const legacySave = {
-                name: 'Autosave (Legacy)',
-                lastSaved: new Date().toISOString(),
-                worldDate: legacyWorldDate,
-                worldDateLabel: localStorage.getItem('worldDateLabel') || '',
-                lastSimulationDate: normalizeLastSimulationDate(legacyWorldDate, localStorage.getItem('lastSimulationDate') || legacyWorldDate || null),
-                state: oldState,
-            };
-            setSaveSlots([legacySave]);
-            setActiveSaveName(legacySave.name);
-            setState(migrateState(oldState));
-            setWorldDateState(legacySave.worldDate);
-            setWorldDateLabelState(legacySave.worldDateLabel);
-            setLastSimulationDateState(legacySave.lastSimulationDate);
-            localStorage.removeItem('strongholdBuilder');
-            return;
-        }
-      
-        const loadedSavesRaw = savesRaw ? JSON.parse(savesRaw) : [];
-        const loadedSaves = loadedSavesRaw.map(slot => {
-            const slotWorldDate = slot.worldDate || null;
-            const slotLastSimulationDate = normalizeLastSimulationDate(slotWorldDate, slot.lastSimulationDate || slotWorldDate || null);
-            return {
-                ...slot,
-                // Migration: older saves had only worldDate. Use it as initial simulation baseline once.
-                // Safety: if a previous buggy build pushed simulation bookkeeping past worldDate, clamp it back.
-                lastSimulationDate: slotLastSimulationDate,
-            };
-        });
-        setSaveSlots(loadedSaves);
-
-        const loadedActiveName = localStorage.getItem('activeStrongholdSaveName');
-        const activeSave = loadedSaves.find(s => s.name === loadedActiveName);
-
-        if (activeSave) {
-            setActiveSaveName(activeSave.name);
-            setState(migrateState(activeSave.state));
-            setWorldDateState(activeSave.worldDate || null);
-            setWorldDateLabelState(activeSave.worldDateLabel || '');
-            setLastSimulationDateState(activeSave.lastSimulationDate || activeSave.worldDate || null);
-            setUndoStack(activeSave.undoStack || []);
-        } else if (loadedSaves.length > 0) {
-            setActiveSaveName(loadedSaves[0].name);
-            setState(migrateState(loadedSaves[0].state));
-            setWorldDateState(loadedSaves[0].worldDate || null);
-            setWorldDateLabelState(loadedSaves[0].worldDateLabel || '');
-            setLastSimulationDateState(loadedSaves[0].lastSimulationDate || loadedSaves[0].worldDate || null);
-            setUndoStack(loadedSaves[0].undoStack || []);
-        }
-
-    } catch (error) {
-      console.error("Failed to parse state from localStorage", error);
-    }
+      let cancelled=false;
+      StrongholdStorage.load().then(payload=>{
+          if(cancelled)return;
+          safetyBackupRef.current=payload.original;
+          const warnings=[];
+          const slots=[];
+          for(const raw of payload.saves || []) {
+              try {slots.push(normalizeStrongholdSlot(raw));}
+              catch(error){warnings.push(`${raw?.name || 'Unbekannter Spielstand'}: ${error.message}`);}
+          }
+          const active=slots.find(slot=>slot.name===payload.activeName) || slots[0];
+          // A legacy global image can only be attributed to the previously active save.
+          if(active && !active.state.mapImage && payload.mapImage && /^data:image\/(png|jpeg|webp);base64,/.test(payload.mapImage))active.state.mapImage=payload.mapImage;
+          setSlots(slots);
+          activateSlot(active || null);
+          setStorageReady(true);
+          if(payload.error || warnings.length){setStorageNotice([payload.error,...warnings].filter(Boolean).join(' '));setStorageStatus({phase:'warning',message:'Bitte die Originalsicherung herunterladen; nicht alle Daten konnten geladen werden.'});}
+          else setStorageStatus({phase:'saved',message:'Spielstände geladen · Originalsicherung erhalten'});
+      }).catch(error=>{
+          if(cancelled)return;
+          setStorageReady(true);
+          setStorageStatus({phase:'error',message:error.message});
+      });
+      return ()=>{cancelled=true;};
   }, []);
 
   useEffect(() => {
-    if (activeSaveName) {
-        // Use ref to avoid having saveSlots in dep array (would cause infinite loop)
-        const updatedSlots = saveSlotsRef.current.map(slot => 
-            slot.name === activeSaveName 
-            ? { ...slot, state, worldDate, worldDateLabel, lastSimulationDate, undoStack, lastSaved: new Date().toISOString() } 
-            : slot
-        );
-        setSaveSlots(updatedSlots);  // keep React state in sync so loadSlot always reads fresh data
-        localStorage.setItem('strongholdSaves', JSON.stringify(updatedSlots));
-        localStorage.setItem('activeStrongholdSaveName', activeSaveName);
-    }
-  // saveSlots intentionally NOT in dep array — we use saveSlotsRef to avoid infinite loop
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, worldDate, worldDateLabel, lastSimulationDate, undoStack, activeSaveName]);
+      if(!storageReady || !activeSaveName)return;
+      const updated=saveSlotsRef.current.map(slot=>slot.name===activeSaveName
+          ? {...slot,schemaVersion:STRONGHOLD_SAVE_VERSION,state,worldDate,worldDateLabel,lastSimulationDate,undoStack,lastSaved:new Date().toISOString()}
+          : slot);
+      setSlots(updated);
+      persistSlots(updated,activeSaveName);
+  }, [state,worldDate,worldDateLabel,lastSimulationDate,undoStack,activeSaveName,storageReady]);
 
   const saveCurrentSlot = useCallback(() => {
-      if (!activeSaveName) return;
-      const updatedSlots = saveSlotsRef.current.map(slot => 
-          slot.name === activeSaveName 
-          ? { ...slot, state, worldDate, worldDateLabel, lastSimulationDate, undoStack, lastSaved: new Date().toISOString() } 
-          : slot
-      );
-      setSaveSlots(updatedSlots);
-      localStorage.setItem('strongholdSaves', JSON.stringify(updatedSlots));
-  }, [state, worldDate, worldDateLabel, lastSimulationDate, undoStack, activeSaveName]);
+      if(!activeSaveName)return Promise.resolve(false);
+      const updated=saveSlotsRef.current.map(slot=>slot.name===activeSaveName
+          ? {...slot,schemaVersion:STRONGHOLD_SAVE_VERSION,state:stateRef.current,worldDate:worldDateRef.current,worldDateLabel:worldDateLabelRef.current,lastSimulationDate:lastSimulationDateRef.current,undoStack,lastSaved:new Date().toISOString()}
+          : slot);
+      setSlots(updated);
+      return persistSlots(updated,activeSaveName);
+  }, [activeSaveName,undoStack]);
 
   const saveAsNewSlot = useCallback((name) => {
-      if (!name || saveSlotsRef.current.some(s => s.name === name)) {
-          alert("A save with this name already exists or the name is invalid.");
-          return false;
-      }
-      const newSave = {
-          name,
-          lastSaved: new Date().toISOString(),
-          worldDate, worldDateLabel, lastSimulationDate, undoStack,
-          state,
-      };
-      const newSaveSlots = [...saveSlotsRef.current, newSave];
-      setSaveSlots(newSaveSlots);
-      setActiveSaveName(name);
-      localStorage.setItem('strongholdSaves', JSON.stringify(newSaveSlots));
-      localStorage.setItem('activeStrongholdSaveName', name);
-      return true;
-  }, [state, worldDate, worldDateLabel, lastSimulationDate, undoStack]);
-
+      name=name?.trim();
+      if(!name || saveSlotsRef.current.some(slot=>slot.name===name)){alert('Bitte einen eindeutigen Spielstandnamen eingeben.');return false;}
+      const slot={name,lastSaved:new Date().toISOString(),schemaVersion:STRONGHOLD_SAVE_VERSION,worldDate:worldDateRef.current,worldDateLabel:worldDateLabelRef.current,lastSimulationDate:lastSimulationDateRef.current,undoStack:cloneStronghold(undoStack),state:cloneStronghold(stateRef.current)};
+      const updated=[...saveSlotsRef.current,slot];
+      setSlots(updated);setActiveSaveName(name);persistSlots(updated,name);return true;
+  }, [undoStack]);
   const loadSlot = useCallback((name) => {
-      const slotToLoad = saveSlotsRef.current.find(s => s.name === name);
-      if (slotToLoad) {
-          setState(migrateState(slotToLoad.state));
-          setActiveSaveName(name);
-          setWorldDateState(slotToLoad.worldDate || null);
-          setWorldDateLabelState(slotToLoad.worldDateLabel || '');
-          setLastSimulationDateState(normalizeLastSimulationDate(slotToLoad.worldDate || null, slotToLoad.lastSimulationDate || slotToLoad.worldDate || null));
-          setUndoStack(slotToLoad.undoStack || []);
-          localStorage.setItem('activeStrongholdSaveName', name);
-      }
+      const slot=saveSlotsRef.current.find(slot=>slot.name===name);
+      if(slot)activateSlot(normalizeStrongholdSlot(slot));
   }, []);
-  
   const deleteSlot = useCallback((name) => {
-      const newSaveSlots = saveSlotsRef.current.filter(s => s.name !== name);
-      setSaveSlots(newSaveSlots);
-      localStorage.setItem('strongholdSaves', JSON.stringify(newSaveSlots));
-      if (activeSaveName === name) {
-          setActiveSaveName(null);
-          setState(INITIAL_STATE);
-          setWorldDateState(null);
-          setWorldDateLabelState('');
-          setLastSimulationDateState(null);
-          worldDateRef.current = null;
-          worldDateLabelRef.current = '';
-          lastSimulationDateRef.current = null;
-          setUndoStack([]);
-          localStorage.removeItem('activeStrongholdSaveName');
-      }
+      const updated=saveSlotsRef.current.filter(slot=>slot.name!==name);
+      setSlots(updated);
+      const nextName=activeSaveName===name?null:activeSaveName;
+      if(!nextName)activateSlot(null);
+      persistSlots(updated,nextName);
   }, [activeSaveName]);
-
-  const renameSlot = useCallback((oldName, newName) => {
-      if (!newName || saveSlotsRef.current.some(s => s.name === newName)) {
-        alert("Ein Spielstand mit diesem Namen existiert bereits oder der Name ist ungültig.");
-        return false;
-      }
-      const newSaveSlots = saveSlotsRef.current.map(s => s.name === oldName ? { ...s, name: newName } : s);
-      setSaveSlots(newSaveSlots);
-      localStorage.setItem('strongholdSaves', JSON.stringify(newSaveSlots));
-      if (activeSaveName === oldName) {
-          setActiveSaveName(newName);
-          localStorage.setItem('activeStrongholdSaveName', newName);
-      }
-      return true;
+  const renameSlot = useCallback((oldName,newName) => {
+      newName=newName?.trim();
+      if(oldName===newName)return true;
+      if(!newName || saveSlotsRef.current.some(slot=>slot.name===newName)){alert('Dieser Name ist bereits vergeben oder ungültig.');return false;}
+      const updated=saveSlotsRef.current.map(slot=>slot.name===oldName?{...slot,name:newName}:slot);
+      setSlots(updated);
+      const nextName=activeSaveName===oldName?newName:activeSaveName;
+      if(activeSaveName===oldName)setActiveSaveName(newName);
+      persistSlots(updated,nextName);return true;
   }, [activeSaveName]);
-
   const copySlot = useCallback((name) => {
-      const slotToCopy = saveSlotsRef.current.find(s => s.name === name);
-      if (!slotToCopy) return;
-
-      let newName = `Kopie von ${name}`;
-      let counter = 1;
-      while (saveSlotsRef.current.some(s => s.name === newName)) {
-          counter++;
-          newName = `Kopie von ${name} (${counter})`;
-      }
-
-      // Copy strips undoStack — no need to carry rewind history to a copy
-      const { undoStack: _undo, ...slotData } = slotToCopy;
-      const newSave = { ...slotData, name: newName, lastSaved: new Date().toISOString() };
-      const newSaveSlots = [...saveSlotsRef.current, newSave];
-      setSaveSlots(newSaveSlots);
-      localStorage.setItem('strongholdSaves', JSON.stringify(newSaveSlots));
+      const source=saveSlotsRef.current.find(slot=>slot.name===name);
+      if(!source)return;
+      let nextName=`Kopie von ${name}`, number=2;
+      while(saveSlotsRef.current.some(slot=>slot.name===nextName))nextName=`Kopie von ${name} (${number++})`;
+      const copied={...cloneStronghold(source),name:nextName,lastSaved:new Date().toISOString(),undoStack:[]};
+      const updated=[...saveSlotsRef.current,copied];
+      setSlots(updated);persistSlots(updated,activeSaveName);
+  }, [activeSaveName]);
+  const downloadJson = useCallback((value,name) => {
+      const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob),link=document.createElement('a');
+      link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
   }, []);
-
   const exportSlot = useCallback((name) => {
-    const slotToExport = saveSlotsRef.current.find(s => s.name === name);
-    if (!slotToExport) return;
-    const data = JSON.stringify(slotToExport, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+      const slot=saveSlotsRef.current.find(slot=>slot.name===name);
+      if(slot)downloadJson(slot,`${name.replace(/[^a-z0-9]/gi,'_').toLowerCase()}.json`);
   }, []);
-
+  const exportAllSlots = useCallback(() => {
+      downloadJson({format:'stronghold-workspace',schemaVersion:STRONGHOLD_SAVE_VERSION,saves:saveSlotsRef.current,activeName:activeSaveName},'stronghold_alle_spielstaende.json');
+  }, [activeSaveName]);
+  const exportSafetyBackup = useCallback(() => {
+      downloadJson(safetyBackupRef.current || {format:'stronghold-workspace',saves:saveSlotsRef.current},'stronghold_original_vor_update.json');
+  }, []);
   const importStronghold = useCallback((fileContent) => {
       try {
-          const importedSlot = JSON.parse(fileContent);
-          if (!importedSlot.name || !importedSlot.state || !importedSlot.lastSaved) {
-              alert('Ungültiges Speicherformat.');
-              return;
+          let parsed=parseStrongholdJson(fileContent);
+          let imports;
+          if(parsed.format==='stronghold-original-backup') {
+              if(parsed.savesRaw)imports=parseStrongholdJson(parsed.savesRaw);
+              else if(parsed.singleRaw)imports=[{name:'Wiederhergestelltes Bollwerk',lastSaved:new Date().toISOString(),state:parseStrongholdJson(parsed.singleRaw),worldDate:parsed.worldDate || null,worldDateLabel:parsed.worldDateLabel || '',lastSimulationDate:parsed.lastSimulationDate || parsed.worldDate || null}];
+              else throw new Error('Die Originalsicherung enthält keine Spielstände.');
+              const active=imports.find(slot=>slot.name===parsed.activeName)||imports[0];
+              if(active && parsed.mapImage)active.state={...active.state,mapImage:parsed.mapImage};
+          } else imports=Array.isArray(parsed.saves)?parsed.saves:[parsed];
+          // Validate the entire import before changing any in-memory or durable data.
+          const normalized=imports.map(normalizeStrongholdSlot);
+          const updated=[...saveSlotsRef.current];
+          for(const slot of normalized) {
+              const originalName=slot.name;let counter=1;
+              while(updated.some(existing=>existing.name===slot.name))slot.name=`${originalName} (Importiert ${counter++})`;
+              updated.push(slot);
           }
-          let newName = importedSlot.name;
-          let counter = 1;
-          while (saveSlotsRef.current.some(s => s.name === newName)) {
-              newName = `${importedSlot.name} (Importiert ${counter})`;
-              counter++;
-          }
-          const newSave = { ...importedSlot, name: newName, lastSimulationDate: importedSlot.lastSimulationDate || importedSlot.worldDate || null };
-          const newSaveSlots = [...saveSlotsRef.current, newSave];
-          setSaveSlots(newSaveSlots);
-          setState(migrateState(newSave.state));
-          setActiveSaveName(newSave.name);
-          setWorldDateState(newSave.worldDate || null);
-          setWorldDateLabelState(newSave.worldDateLabel || '');
-          setLastSimulationDateState(newSave.lastSimulationDate || newSave.worldDate || null);
-          setUndoStack(newSave.undoStack || []);
-          localStorage.setItem('strongholdSaves', JSON.stringify(newSaveSlots));
-          localStorage.setItem('activeStrongholdSaveName', newSave.name);
-      } catch (error) {
-          console.error("Fehler beim Importieren der Speicherdatei", error);
-          alert("Fehler beim Importieren der Speicherdatei. Sie könnte beschädigt sein oder ein falsches Format haben.");
+          if(!normalized.length)throw new Error('Die Datei enthält keine Spielstände.');
+          setSlots(updated);activateSlot(normalized[normalized.length-1]);
+          persistSlots(updated,normalized[normalized.length-1].name);
+          return true;
+      } catch(error) {
+          alert(`Import nicht übernommen: ${error.message}`);
+          return false;
       }
   }, []);
 
@@ -1355,7 +1262,7 @@ const useStronghold = () => {
       const staffIdsToUnassign = componentToRemove.jobSlots.map(j => j.filledBy).filter(Boolean);
       
       // First unassign all, then merge each back into available stacks
-      let updatedStaff = prevState.staff.map(s => staffIdsToUnassign.includes(s.id) ? { ...s, assignedJobId: null } : s);
+      let updatedStaff = prevState.staff.map(s => ({...s, ...(staffIdsToUnassign.includes(s.id) ? {assignedJobId:null} : {})}));
 
       // Merge logic: for each unassigned staff, try to find an existing available stack to merge into
       const toRemove = new Set();
@@ -1639,7 +1546,12 @@ const useStronghold = () => {
   }, []);
 
   const removeCraftingOrder = useCallback((orderId) => {
-      setState(prev => ({ ...prev, craftingOrders: (prev.craftingOrders || []).filter(o => o.id !== orderId) }));
+      setState(prev => {
+          const removed=(prev.craftingOrders || []).find(order=>order.id===orderId);
+          if(!removed)return prev;
+          const date=worldDateRef.current || new Date().toISOString().slice(0,10);
+          return {...prev,craftingOrders:rescheduleStrongholdOrders(prev.craftingOrders.filter(order=>order.id!==orderId),removed.workerSlotId,date)};
+      });
   }, []);
 
   const reorderCraftingOrder = useCallback((orderId, direction) => {
@@ -1708,9 +1620,9 @@ const useStronghold = () => {
   const instantComplete = useCallback((id, type) => {
       setState(prevState => {
           let newState = { ...prevState, constructionQueue: (prevState.constructionQueue || []).filter(q => q.id !== id) };
-          if (type === 'component') newState.components = newState.components.map(c => c.id === id ? { ...c, constructionStatus: 'completed' } : c);
-          if (type === 'wall') newState.walls = newState.walls.map(w => w.id === id ? { ...w, constructionStatus: 'completed' } : w);
-          if (type === 'enchantment') newState.enchantments = (newState.enchantments||[]).map(e => e.id === id ? { ...e, constructionStatus: 'completed' } : e);
+          if (type === 'component') newState.components = newState.components.map(c => c.id === id ? { ...c, constructionStatus: 'completed', completedDate:worldDateRef.current || null } : c);
+          if (type === 'wall') newState.walls = newState.walls.map(w => w.id === id ? { ...w, constructionStatus: 'completed', completedDate:worldDateRef.current || null } : w);
+          if (type === 'enchantment') newState.enchantments = (newState.enchantments||[]).map(e => e.id === id ? { ...e, constructionStatus: 'completed', completedDate:worldDateRef.current || null } : e);
           return newState;
       });
   }, []);
@@ -1800,9 +1712,9 @@ const useStronghold = () => {
   }, []);
 
   const startNewStronghold = useCallback(() => {
-    const confirmed = window.confirm('Are you sure you want to start a new stronghold? This will clear the current editor but will not delete any saved games.');
+    const confirmed = window.confirm('Ein neues Bollwerk beginnen? Gespeicherte Spielstände bleiben erhalten.');
     if (confirmed) {
-      setState(INITIAL_STATE);
+      setState(cloneStronghold(INITIAL_STATE));
       setActiveSaveName(null);
       setWorldDateState(null);
       setWorldDateLabelState('');
@@ -1811,7 +1723,7 @@ const useStronghold = () => {
       worldDateLabelRef.current = '';
       lastSimulationDateRef.current = null;
       setUndoStack([]);
-      localStorage.removeItem('activeStrongholdSaveName');
+      persistSlots(saveSlotsRef.current,null);
     }
   }, []);
 
@@ -1826,87 +1738,22 @@ const useStronghold = () => {
 
   const completeConstruction = useCallback((id, type) => {
     setState(prevState => {
-        if (type === 'component') return { ...prevState, components: prevState.components.map(c => c.id === id ? { ...c, constructionStatus: 'completed' } : c) };
-        if (type === 'wall') return { ...prevState, walls: prevState.walls.map(w => w.id === id ? { ...w, constructionStatus: 'completed' } : w) };
-        if (type === 'enchantment') return { ...prevState, enchantments: (prevState.enchantments||[]).map(e => e.id === id ? { ...e, constructionStatus: 'completed' } : e) };
+        if (type === 'component') return { ...prevState, components: prevState.components.map(c => c.id === id ? { ...c, constructionStatus: 'completed', completedDate:worldDateRef.current || null } : c) };
+        if (type === 'wall') return { ...prevState, walls: prevState.walls.map(w => w.id === id ? { ...w, constructionStatus: 'completed', completedDate:worldDateRef.current || null } : w) };
+        if (type === 'enchantment') return { ...prevState, enchantments: (prevState.enchantments||[]).map(e => e.id === id ? { ...e, constructionStatus: 'completed', completedDate:worldDateRef.current || null } : e) };
         return prevState;
     });
   }, []);
 
-  const advanceConstructionToDate = useCallback((targetIsoDate) => {
-    if (!targetIsoDate) return;
-    setState(prevState => {
-        const targetDate = parseDateLocal(targetIsoDate);
-        if (!targetDate || isNaN(targetDate.getTime())) return prevState;
+  const advanceConstructionToDate = useCallback((date) => {
+      setState(previous=>advanceStrongholdConstruction(previous,date));
+  }, []);
+  useEffect(() => {
+      if(worldDate && storageReady)setState(previous=>advanceStrongholdConstruction(previous,worldDate));
+  }, [worldDate,state.components,state.walls,state.enchantments,state.constructionQueue,storageReady]);
 
-        let newState = JSON.parse(JSON.stringify(prevState));
-        const queue = [...(newState.constructionQueue || [])];
-        if (queue.length === 0) return prevState;
-
-        const targetTime = toMidnight(targetIsoDate).getTime();
-        let changed = false;
-        let nextAvailableStartDate = null;
-
-        const getList = (type) => {
-            if (type === 'component') return newState.components || [];
-            if (type === 'wall') return newState.walls || [];
-            if (type === 'enchantment') return newState.enchantments || [];
-            return [];
-        };
-
-        const setList = (type, list) => {
-            if (type === 'component') newState.components = list;
-            else if (type === 'wall') newState.walls = list;
-            else if (type === 'enchantment') newState.enchantments = list;
-        };
-
-        const findItem = (qItem) => getList(qItem.type).find(item => item.id === qItem.id);
-
-        const patchItem = (qItem, patch) => {
-            const list = getList(qItem.type);
-            const nextList = list.map(item => item.id === qItem.id ? { ...item, ...patch } : item);
-            setList(qItem.type, nextList);
-            changed = true;
-        };
-
-        let guard = 0;
-        while (guard++ < 1000) {
-            const activeQueueItem = queue.find(qItem => {
-                const item = findItem(qItem);
-                return item && item.constructionStatus === 'in_progress';
-            });
-
-            if (activeQueueItem) {
-                const item = findItem(activeQueueItem);
-                if (!item.startDate) {
-                    patchItem(activeQueueItem, { startDate: targetIsoDate });
-                    break;
-                }
-
-                const endDate = addDaysIso(item.startDate, getConstructionTotalDays(item));
-                if (toMidnight(endDate).getTime() <= targetTime) {
-                    patchItem(activeQueueItem, { constructionStatus: 'completed', completedDate: endDate });
-                    nextAvailableStartDate = endDate;
-                    continue;
-                }
-                break;
-            }
-
-            const nextPendingQueueItem = queue.find(qItem => {
-                const item = findItem(qItem);
-                return item && item.constructionStatus === 'pending';
-            });
-
-            if (!nextPendingQueueItem) break;
-
-            const startDate = nextAvailableStartDate || targetIsoDate;
-            patchItem(nextPendingQueueItem, { constructionStatus: 'in_progress', startDate });
-            // Continue immediately: if the date jump still contains enough unused time,
-            // this newly-started item can complete in the same catch-up pass.
-        }
-
-        return changed ? newState : prevState;
-    });
+  const setMapImage = useCallback((image) => {
+      setState(previous=>({...previous,mapImage:image || null}));
   }, []);
 
   const repairDamage = useCallback((amount) => {
@@ -1937,254 +1784,9 @@ const useStronghold = () => {
   const grandTotal = useMemo(() => componentsTotal + wallsTotal + enchantmentsTotal, [componentsTotal, wallsTotal, enchantmentsTotal]);
   const totalArea = useMemo(() => state.components.reduce((sum, c) => sum + c.area, 0), [state.components]);
   
-  const requiredServants = useMemo(() => Math.ceil(totalArea / 2000), [totalArea]);
-  const currentServants = useMemo(() => state.staff
-      .filter(s => s.hirelingKey === 'unskilled')
-      .reduce((sum, s) => sum + s.quantity, 0), [state.staff]);
-  const missingServants = Math.max(0, requiredServants - currentServants);
-  const maintenancePenaltyMultiplier = 1 + missingServants; // 0 missing = 1, 1 missing = 2, etc.
+  const financials = useMemo(()=>calculateStrongholdValues(state),[state]);
+  const {requiredServants,currentServants,missingServants,maintenancePenaltyMultiplier,maintenanceWeekly,calculateFullValue,calculateScaledValue,enchantmentValueByCategory,baseMilitaryValue,baseIndustrialValue,baseEconomicValue,baseSocialValue,tavernBonus,totalChapelValue,priestCount,potentialPriestBonus,actualPriestBonus,damageShare,terrainMvBonus,terrainValueEffects,featureMvBonus,resourceBonusMults,customValueMults,militaryValue,industrialValue,economicValue,socialValue,formulaSV,totalValue,industrialValueForProfit,economicValueForProfit,industrialPotential,economicPotential,weeklyProfit,comparisonValue,salaryReductionPercentage,baseStaffTotalWeekly,staffTotalWeekly,weeklyUpkeep,totalMerchantGold,defenseBonus,attackChanceBonus,maxAttackRoll,baseGarrisonCR,garrisonCR,attackCR} = financials;
 
-  const maintenanceWeekly = useMemo(() => {
-      const completedComponentsTotal = state.components.filter(c => c.constructionStatus === 'completed').reduce((sum, c) => sum + c.totalCost, 0);
-      const completedWallsTotal = state.walls.filter(w => w.constructionStatus === 'completed').reduce((sum, w) => sum + w.totalCost, 0);
-      const completedEnchantmentsTotal = (state.enchantments||[]).filter(e => e.constructionStatus === 'completed').reduce((sum, e) => sum + e.price5e, 0);
-      const baseMaintenance = (completedComponentsTotal + completedWallsTotal) * 0.01 / 52; // Enchantments: kein Unterhalt – permanente Magie ist selbsttragend
-      return baseMaintenance * maintenancePenaltyMultiplier;
-  }, [state.components, state.walls, maintenancePenaltyMultiplier]);
-
-    const calculateFullValue = useCallback((classification) => {
-        const scale = state.globalPriceScale || 1.0;
-        return state.components
-            .filter(c => c.classification === classification && c.constructionStatus === 'completed')
-            .reduce((sum, c) => {
-                const pv = (c.pureCost ?? c.baseCost) * scale;
-                const compData = COMPONENTS[c.category]?.[c.name];
-                if (compData?.crewRequired > 0) {
-                    const assign = (state.siegeAssignments || {})[c.id];
-                    const crewRatio = assign ? Math.min(1, assign.crew / compData.crewRequired) : 0;
-                    return sum + (pv * crewRatio);
-                }
-                return sum + pv;
-            }, 0);
-    }, [state.components, state.siegeAssignments, state.globalPriceScale]);
-
-    const calculateScaledValue = useCallback((classification) => {
-        const scale = state.globalPriceScale || 1.0;
-        return state.components
-            .filter(c => c.classification === classification && c.constructionStatus === 'completed')
-            .reduce((sum, c) => {
-                const pv = (c.pureCost ?? c.baseCost) * scale;
-                if (!c.jobSlots || c.jobSlots.length === 0) {
-                    return sum + pv;
-                }
-                const totalJobs = c.jobSlots.length;
-                const filledJobs = c.jobSlots.filter(j => j.filledBy).length;
-                const efficiency = totalJobs > 0 ? filledJobs / totalJobs : 1;
-                return sum + (pv * efficiency);
-            }, 0);
-    }, [state.components, state.globalPriceScale]);
-
-    // Enchantment value contributions by category (scale dynamically)
-    const enchantmentValueByCategory = useMemo(() => {
-        const acc = { military: 0, industrial: 0, economic: 0, social: 0 };
-        const scale = state.globalPriceScale || 1.0;
-        (state.enchantments || []).filter(e => e.constructionStatus === 'completed').forEach(e => {
-            const cat = ENCHANTMENT_VALUE_CATEGORY[e.category] || 'military';
-            acc[cat] = (acc[cat] || 0) + (e.price5e || e.totalCost) * scale;
-        });
-        return acc;
-    }, [state.enchantments, state.globalPriceScale]);
-
-    const baseMilitaryValue = useMemo(() => {
-        const scale = state.globalPriceScale || 1.0;
-        const componentValue = calculateFullValue('military');
-        const wallValue = state.walls.filter(w => w.constructionStatus === 'completed').reduce((sum, w) => sum + (w.pureCost ?? w.baseCost) * scale, 0);
-        return componentValue + wallValue + (enchantmentValueByCategory.military || 0);
-    }, [state.components, state.walls, calculateFullValue, enchantmentValueByCategory, state.globalPriceScale]);
-    const baseIndustrialValue = useMemo(() => calculateFullValue('industrial') + (enchantmentValueByCategory.industrial || 0), [calculateFullValue, enchantmentValueByCategory]);
-    const baseEconomicValue = useMemo(() => {
-        const scale = state.globalPriceScale || 1.0;
-        const pureEco = calculateFullValue('economic') + (enchantmentValueByCategory.economic || 0);
-        const tavernEcoSplit = state.components
-            .filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed')
-            .reduce((sum, c) => {
-                const totalJobs = c.jobSlots?.length || 0;
-                const filledJobs = c.jobSlots?.filter(j => j.filledBy).length || 0;
-                const eff = totalJobs > 0 ? filledJobs / totalJobs : 0;
-                return sum + (c.pureCost ?? c.baseCost) * scale * eff * 0.4;
-            }, 0);
-        return pureEco + tavernEcoSplit;
-    }, [calculateFullValue, enchantmentValueByCategory, state.components, state.globalPriceScale]);
-
-    const baseSocialValue = useMemo(() => {
-        const scale = state.globalPriceScale || 1.0;
-        const pureSocial = calculateFullValue('social') + (enchantmentValueByCategory.social || 0);
-        const tavernSvSplit = state.components
-            .filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed')
-            .reduce((sum, c) => {
-                const totalJobs = c.jobSlots?.length || 0;
-                const filledJobs = c.jobSlots?.filter(j => j.filledBy).length || 0;
-                const eff = totalJobs > 0 ? filledJobs / totalJobs : 0;
-                return sum + (c.pureCost ?? c.baseCost) * scale * eff * 0.6;
-            }, 0);
-        return pureSocial + tavernSvSplit;
-    }, [calculateFullValue, enchantmentValueByCategory, state.components, state.globalPriceScale]);
-
-    const tavernBonus = useMemo(() => {
-        const scale = state.globalPriceScale || 1.0;
-        const completed = state.components.filter(c => c.constructionStatus === 'completed');
-        const tavernTotal = completed
-            .filter(c => c.classification === 'economic_social')
-            .reduce((sum, c) => {
-                const tj = c.jobSlots?.length || 0;
-                const fj = c.jobSlots?.filter(j => j.filledBy).length || 0;
-                const eff = tj > 0 ? fj / tj : 0;
-                return sum + (c.pureCost ?? c.baseCost) * scale * eff;
-            }, 0);
-        const baseExcl = completed
-            .filter(c => c.classification !== 'economic_social')
-            .reduce((sum, c) => sum + (c.pureCost ?? c.baseCost) * scale, 0)
-            + state.walls.filter(w => w.constructionStatus === 'completed').reduce((sum, w) => sum + (w.pureCost ?? w.baseCost) * scale, 0);
-        const pct = baseExcl > 0 ? (tavernTotal / baseExcl) * 200 : 0;
-        return { pct, tavernTotal, baseExcl };
-    }, [state.components, state.walls, state.globalPriceScale]);
-
-    const totalChapelValue = useMemo(() => {
-        const scale = state.globalPriceScale || 1.0;
-        return state.components
-            .filter(c => c.constructionStatus === 'completed' && c.name.toLowerCase().includes('chapel'))
-            .reduce((sum, c) => sum + (c.pureCost ?? c.baseCost) * scale, 0);
-    }, [state.components, state.globalPriceScale]);
-
-    const priestCount = useMemo(() => {
-         let count = 0;
-         state.components.forEach(c => {
-             if(c.jobSlots) {
-                 c.jobSlots.forEach(slot => {
-                     if(slot.role === 'Priest' && slot.filledBy) count++;
-                 });
-             }
-         });
-         return count;
-    }, [state.components]);
-
-    const potentialPriestBonus = useMemo(() => baseSocialValue * (priestCount * 0.25), [baseSocialValue, priestCount]);
-    const actualPriestBonus = useMemo(() => Math.min(potentialPriestBonus, totalChapelValue), [potentialPriestBonus, totalChapelValue]);
-    // --- PRIEST / CHAPEL LOGIC END ---
-
-    const damageShare = state.totalDamage > 0 ? state.totalDamage / 4 : 0;
-
-    // Terrain MV bonus from climate selection
-    const terrainMvBonus = useMemo(() => {
-        const bonus = TERRAIN_MV_BONUS[state.site.climate];
-        return bonus ? bonus.pct : 0;
-    }, [state.site.climate]);
-
-    // Terrain IV/EV/SV effects
-    const terrainValueEffects = useMemo(() => {
-        const fx = TERRAIN_VALUE_EFFECTS[state.site.climate] || {};
-        return { iv: fx.iv || 0, ev: fx.ev || 0, sv: fx.sv || 0 };
-    }, [state.site.climate]);
-
-    // Feature MV bonus/malus from nearby features (hidden/lawless/dispute)
-    const featureMvBonus = useMemo(() => {
-        return (state.site.features || []).reduce((sum, f) => sum + (FEATURE_MV_BONUS[f]?.pct || 0), 0);
-    }, [state.site.features]);
-
-    // Resource bonus multipliers from site selection (IV/EV)
-    // Coastal MV malus: -5% alone, extra -10% when combined with trade = -15% total
-    const resourceBonusMults = useMemo(() => {
-        const bonuses = (state.site.resourceBonuses || []);
-        const ivBonus = bonuses.reduce((sum, id) => sum + (RESOURCE_BONUSES[id]?.ivBonus || 0), 0);
-        const evBonus = bonuses.reduce((sum, id) => sum + (RESOURCE_BONUSES[id]?.evBonus || 0), 0);
-        const hasCoastal = bonuses.includes('coastal');
-        const hasTrade   = bonuses.includes('trade');
-        const coastalMv  = hasCoastal ? (hasTrade ? -15 : -5) : 0;
-        const buildCostExtra = bonuses.reduce((sum, id) => sum + (RESOURCE_BONUSES[id]?.buildCostBonus || 0), 0);
-        return { iv: 1 + ivBonus / 100, ev: 1 + evBonus / 100, ivPct: ivBonus, evPct: evBonus, coastalMv, buildCostExtra };
-    }, [state.site.resourceBonuses]);
-
-    // Custom feature value multipliers (mv/iv/ev/sv)
-    const customValueMults = useMemo(() => {
-        const active = (state.site.customFeatures || []).filter(f => f.active && f.effects && f.effects.length > 0);
-        const sum = (target) => active.reduce((s, f) => s + f.effects.filter(e => e.target === target).reduce((ss, e) => ss + (parseFloat(e.pct) || 0), 0), 0);
-        return { mv: sum('mv'), iv: sum('iv'), ev: sum('ev'), sv: sum('sv') };
-    }, [state.site.customFeatures]);
-
-    const militaryValue = Math.max(0, (baseMilitaryValue - damageShare) * (1 + (terrainMvBonus + featureMvBonus + resourceBonusMults.coastalMv + customValueMults.mv) / 100));
-    const industrialValue = Math.max(0, (baseIndustrialValue - damageShare) * (1 + (resourceBonusMults.ivPct + terrainValueEffects.iv + customValueMults.iv) / 100));
-    const economicValue = Math.max(0, (baseEconomicValue - damageShare) * (1 + (resourceBonusMults.evPct + terrainValueEffects.ev + customValueMults.ev) / 100));
-    const socialValue = Math.max(0, baseSocialValue + actualPriestBonus - damageShare) * (1 + (terrainValueEffects.sv + customValueMults.sv) / 100);
-    const formulaSV = industrialValue + economicValue;
-    const totalValue = militaryValue + industrialValue + economicValue + socialValue;
-
-    const industrialValueForProfit = useMemo(() => {
-        const scaledBase = calculateScaledValue('industrial');
-        const totalPct = resourceBonusMults.ivPct + terrainValueEffects.iv + customValueMults.iv;
-        return Math.max(0, scaledBase - damageShare) * (1 + totalPct / 100);
-    }, [calculateScaledValue, damageShare, resourceBonusMults, terrainValueEffects, customValueMults]);
-
-    const economicValueForProfit = useMemo(() => {
-        const scale = state.globalPriceScale || 1.0;
-        const shopScaled = state.components
-            .filter(c => c.classification === 'economic' && c.constructionStatus === 'completed')
-            .reduce((sum, c) => {
-                const totalJobs = c.jobSlots?.length || 0;
-                const filledJobs = c.jobSlots?.filter(j => j.filledBy).length || 0;
-                const eff = totalJobs > 0 ? filledJobs / totalJobs : 1;
-                return sum + (c.pureCost ?? c.baseCost) * scale * eff;
-            }, 0);
-        const tavernScaled = state.components
-            .filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed')
-            .reduce((sum, c) => {
-                const totalJobs = c.jobSlots?.length || 0;
-                const filledJobs = c.jobSlots?.filter(j => j.filledBy).length || 0;
-                const eff = totalJobs > 0 ? filledJobs / totalJobs : 0;
-                return sum + (c.pureCost ?? c.baseCost) * scale * eff * 0.4;
-            }, 0);
-        const totalPct = resourceBonusMults.evPct + terrainValueEffects.ev + customValueMults.ev;
-        const shopBonus = shopScaled * (tavernBonus.pct / 100);
-        const totalEv = Math.max(0, shopScaled + tavernScaled + shopBonus - damageShare);
-        return totalEv * (1 + totalPct / 100);
-    }, [state.components, state.globalPriceScale, damageShare, resourceBonusMults, terrainValueEffects, customValueMults]);
-
-    const industrialPotential = useMemo(() => industrialValueForProfit * ((state.ivRate || 2.0) / 100), [industrialValueForProfit, state.ivRate]);
-    const economicPotential = useMemo(() => {
-        const raw = economicValueForProfit * ((state.evRate || 10.0) / 100) * (economicValueForProfit > 0 ? Math.min(1, industrialValueForProfit / economicValueForProfit) : 0);
-        return raw; // ÖV-Profit kann IV-Profit übersteigen (5% Rate vs 1%) – nur der ÖV-WERT ist durch IV-WERT gedeckelt
-    }, [economicValueForProfit, industrialValueForProfit]);
-    const weeklyProfit = useMemo(() => industrialPotential + economicPotential, [industrialPotential, economicPotential]);
-
-    const comparisonValue = useMemo(() => (militaryValue + industrialValue + economicValue) * 2, [militaryValue, industrialValue, economicValue]);
-    const salaryReductionPercentage = useMemo(() => (comparisonValue > 0 ? Math.min(100, (socialValue / comparisonValue) * 100) : 0), [socialValue, comparisonValue]);
-    
-    const baseStaffTotalWeekly = useMemo(() => state.staff.reduce((sum, s) => sum + s.totalCost, 0), [state.staff]);
-    const staffTotalWeekly = useMemo(() => baseStaffTotalWeekly * (1 - salaryReductionPercentage / 100), [baseStaffTotalWeekly, salaryReductionPercentage]);
-    const weeklyUpkeep = useMemo(() => staffTotalWeekly + maintenanceWeekly, [staffTotalWeekly, maintenanceWeekly]);
-
-    const totalMerchantGold = useMemo(() => {
-        const scale = state.globalPriceScale || 1.0;
-        const scaledShopValue = state.components
-            .filter(c => c.constructionStatus === 'completed' && c.name.toLowerCase().includes('shop'))
-            .reduce((sum, c) => {
-                const baseForMerchant = (c.pureCost ?? c.baseCost) * scale;
-                if (!c.jobSlots || c.jobSlots.length === 0) return sum + baseForMerchant;
-                const totalJobs = c.jobSlots.length;
-                const filledJobs = c.jobSlots.filter(j => j.filledBy !== null).length;
-                const efficiency = totalJobs > 0 ? filledJobs / totalJobs : 1;
-                return sum + (baseForMerchant * efficiency);
-            }, 0);
-        return scaledShopValue * 0.25;
-    }, [state.components, state.globalPriceScale]);
-
-    const defenseBonus = useMemo(() => militaryValue === 0 ? (formulaSV > 0 ? -0.9 : 0) : Math.max(-0.9, 2 - (formulaSV / militaryValue)), [militaryValue, formulaSV]);
-    const attackChanceBonus = useMemo(() => militaryValue === 0 ? (formulaSV > 0 ? 3.0 : -0.9) : Math.max(-0.9, (formulaSV / (2 * militaryValue)) - 0.9), [militaryValue, formulaSV]);
-    const maxAttackRoll = useMemo(() => Math.max(2, Math.min(100, Math.round(25 * (attackChanceBonus + 1)))), [attackChanceBonus]);
-
-    const baseGarrisonCR = useMemo(() => state.staff.reduce((sum, s) => sum + (s.cr * s.quantity), 0), [state.staff]);
-    const garrisonCR = useMemo(() => Math.max(0, baseGarrisonCR * (1 + defenseBonus)), [baseGarrisonCR, defenseBonus]);
-    const attackCR = useMemo(() => Math.max(0.5, Math.min(30, (militaryValue + industrialValue + economicValue) / 2000)), [militaryValue, industrialValue, economicValue]);
-    
     const totalConstructionDays = useMemo(() => {
     const componentDays = state.components.filter(c => c.constructionStatus !== 'completed').reduce((sum, c) => sum + Math.ceil(calculateConstructionTime(c.baseCost) * (1 - c.rushPercent / 100)), 0);
     const wallDays = state.walls.filter(w => w.constructionStatus !== 'completed').reduce((sum, w) => sum + Math.ceil(calculateConstructionTime(w.baseCost) * (1 - w.rushPercent / 100)), 0);
@@ -2223,7 +1825,7 @@ const useStronghold = () => {
                 const order = { industrial: 1, economic: 2, economic_social: 3 };
                 return (order[a.classification] || 9) - (order[b.classification] || 9);
             });
-    }, [state.components]);
+    }, [state.components,state.globalPriceScale]);
 
     const socialComponentsBreakdown = useMemo(() => {
         const scale = state.globalPriceScale || 1.0;
@@ -2234,7 +1836,7 @@ const useStronghold = () => {
                 const filledJobs = c.jobSlots?.filter(j => j.filledBy).length || 0;
                 const pv = (c.pureCost ?? c.baseCost) * scale;
                 const efficiency = totalJobs > 0 ? filledJobs / totalJobs : (totalJobs === 0 ? 1 : 0);
-                const currentValue = pv * efficiency;
+                const currentValue = pv;
                 return {
                     id: c.id,
                     name: c.name,
@@ -2345,7 +1947,10 @@ const useStronghold = () => {
 
           // New snapshots store state + date metadata. Legacy snapshots stored only state.
           if (snapshot && snapshot.state) {
-              setState(snapshot.state);
+              const restored=migrateState(snapshot.state);
+              if(snapshot.compactLog)restored.simulationLog=(stateRef.current.simulationLog || []).slice(0,snapshot.logLength);
+              stateRef.current=restored;
+              setState(restored);
               setWorldDateState(snapshot.worldDate || null);
               setWorldDateLabelState(snapshot.worldDateLabel || '');
               setLastSimulationDateState(snapshot.lastSimulationDate || null);
@@ -2353,7 +1958,9 @@ const useStronghold = () => {
               worldDateLabelRef.current = snapshot.worldDateLabel || '';
               lastSimulationDateRef.current = snapshot.lastSimulationDate || null;
           } else {
-              setState(snapshot);
+              const restored=migrateState(snapshot);
+              stateRef.current=restored;
+              setState(restored);
               const rewoundSimDate = lastSimulationDateRef.current ? addDaysIso(lastSimulationDateRef.current, -7) : null;
               setLastSimulationDateState(rewoundSimDate);
               lastSimulationDateRef.current = rewoundSimDate;
@@ -2373,12 +1980,14 @@ const useStronghold = () => {
 
         // Push current state and date metadata onto undo stack BEFORE mutation
         const snapshot = {
-            state: JSON.parse(JSON.stringify(stateRef.current)),
+            state: cloneStronghold({...stateRef.current,simulationLog:[]}),
+            compactLog: true,
+            logLength: (stateRef.current.simulationLog || []).length,
             worldDate: worldDateRef.current,
             worldDateLabel: worldDateLabelRef.current,
             lastSimulationDate: lastSimulationDateRef.current,
         };
-        setUndoStack(prev => [...prev, snapshot]);
+        setUndoStack(prev => [...prev, snapshot].slice(-STRONGHOLD_UNDO_LIMIT));
 
         const dateStamp = logDateForThisRun ? ` [${formatDateDE(logDateForThisRun)}]` : '';
 
@@ -2392,212 +2001,9 @@ const useStronghold = () => {
             worldDateRef.current = nextSimulationDate;
         }
 
-        setState(prevState => {
-            let newState = JSON.parse(JSON.stringify(prevState));
-            const newLog = [...(newState.simulationLog || [])];
-            
-            const simGlobalScale = newState.globalPriceScale || 1.0;
-
-            const calculateSimScaledValue = (classification, components) => {
-                return components
-                    .filter(c => c.classification === classification && c.constructionStatus === 'completed')
-                    .reduce((sum, c) => {
-                        const pv = (c.pureCost ?? c.baseCost) * simGlobalScale;
-                        if (!c.jobSlots || c.jobSlots.length === 0) return sum + pv;
-                        const totalJobs = c.jobSlots.length;
-                        const filledJobs = c.jobSlots.filter(j => j.filledBy).length;
-                        const efficiency = totalJobs > 0 ? filledJobs / totalJobs : 1;
-                        return sum + (pv * efficiency);
-                    }, 0);
-            };
-
-            const calculateSimFullValue = (classification, components) => {
-                 return components
-                    .filter(c => c.classification === classification && c.constructionStatus === 'completed')
-                    .reduce((sum, c) => {
-                        const pv = (c.pureCost ?? c.baseCost) * simGlobalScale;
-                        const compData = COMPONENTS[c.category]?.[c.name];
-                        if (compData?.crewRequired > 0) {
-                            const assign = (newState.siegeAssignments || {})[c.id];
-                            const crewRatio = assign ? Math.min(1, assign.crew / compData.crewRequired) : 0;
-                            return sum + (pv * crewRatio);
-                        }
-                        return sum + pv;
-                    }, 0);
-            };
-            
-            const dmgShare_sim = newState.totalDamage > 0 ? newState.totalDamage / 4 : 0;
-
-            // --- Compute terrain/resource/custom bonuses from current state (not stale closure) ---
-            const simSite = newState.site || {};
-            const simClimate = simSite.climate || '';
-            const simTerrainFx = TERRAIN_VALUE_EFFECTS[simClimate] || {};
-            const simTerrainMvBonus = (TERRAIN_MV_BONUS[simClimate]?.pct || 0);
-            const simFeatureMvBonus = (simSite.features || []).reduce((sum, f) => sum + (FEATURE_MV_BONUS[f]?.pct || 0), 0);
-            const simResourceBonuses = (simSite.resourceBonuses || []);
-            const simResMults = (() => {
-                let iv = 0, ev = 0, coastalMv = 0;
-                simResourceBonuses.forEach(id => {
-                    const rb = RESOURCE_BONUSES?.[id];
-                    if (rb) { iv += rb.ivBonus || 0; ev += rb.evBonus || 0; }
-                });
-                const hasCoastal = simResourceBonuses.includes('coastal');
-                const hasTrade = simResourceBonuses.includes('trade');
-                coastalMv = hasCoastal ? (hasTrade ? -15 : -5) : 0;
-                return { ivPct: iv, evPct: ev, coastalMv };
-            })();
-            const simCustomMults = (() => {
-                const active = (simSite.customFeatures || []).filter(f => f.active && f.effects?.length > 0);
-                const sum = (t) => active.reduce((s, f) => s + f.effects.filter(e => e.target === t).reduce((ss, e) => ss + (parseFloat(e.pct) || 0), 0), 0);
-                return { mv: sum('mv'), iv: sum('iv'), ev: sum('ev'), sv: sum('sv') };
-            })();
-            const simMvTotalPct = simTerrainMvBonus + simFeatureMvBonus + simResMults.coastalMv + simCustomMults.mv;
-            const simIvTotalPct = simResMults.ivPct + (simTerrainFx.iv || 0) + simCustomMults.iv;
-            const simEvTotalPct = simResMults.evPct + (simTerrainFx.ev || 0) + simCustomMults.ev;
-            const simSvTotalPct = (simTerrainFx.sv || 0) + simCustomMults.sv;
-
-            // --- Enchantment values by category ---
-            const simEnchValues = { military: 0, industrial: 0, economic: 0, social: 0 };
-            (newState.enchantments || []).filter(e => e.constructionStatus === 'completed').forEach(e => {
-                const cat = ENCHANTMENT_VALUE_CATEGORY[e.category] || 'military';
-                simEnchValues[cat] = (simEnchValues[cat] || 0) + (e.price5e || e.totalCost) * simGlobalScale;
-            });
-
-            // --- Base values (components + walls + enchantments) ---
-            const baseMV_sim_comp = calculateSimFullValue('military', newState.components);
-            const wallValue_sim = newState.walls.filter(w => w.constructionStatus === 'completed').reduce((s, w) => s + (w.pureCost ?? w.baseCost) * simGlobalScale, 0);
-            const baseMV_sim = baseMV_sim_comp + wallValue_sim + simEnchValues.military;
-            const baseIV_sim_full = calculateSimFullValue('industrial', newState.components) + simEnchValues.industrial;
-            // economic_social: 40% to EV, 60% to SV
-            const baseEV_sim_full = calculateSimFullValue('economic', newState.components) + simEnchValues.economic
-                + newState.components.filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed').reduce((s, c) => s + (c.pureCost ?? c.baseCost) * simGlobalScale * 0.4, 0);
-            const baseSV_social_sim_full = calculateSimFullValue('social', newState.components) + simEnchValues.social
-                + newState.components.filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed').reduce((s, c) => s + (c.pureCost ?? c.baseCost) * simGlobalScale * 0.6, 0);
-
-            // --- SIM PRIEST LOGIC ---
-            const simChapelValue = newState.components
-                 .filter(c => c.constructionStatus === 'completed' && c.name.toLowerCase().includes('chapel'))
-                 .reduce((sum, c) => sum + c.baseCost, 0);
-
-            let simPriestCount = 0;
-            newState.components.forEach(c => {
-                 if(c.jobSlots) {
-                     c.jobSlots.forEach(slot => {
-                         if(slot.role === 'Priest' && slot.filledBy) simPriestCount++;
-                     });
-                 }
-            });
-            const simPotentialBonus = baseSV_social_sim_full * (simPriestCount * 0.25);
-            const simActualBonus = Math.min(simPotentialBonus, simChapelValue);
-            // --- END SIM PRIEST LOGIC ---
-
-            // --- Apply terrain/resource/custom bonuses (matching Summary tab exactly) ---
-            const currentMV = Math.max(0, (baseMV_sim - dmgShare_sim)) * (1 + simMvTotalPct / 100);
-            const currentIV_full = Math.max(0, (baseIV_sim_full - dmgShare_sim)) * (1 + simIvTotalPct / 100);
-            const currentEV_full = Math.max(0, (baseEV_sim_full - dmgShare_sim)) * (1 + simEvTotalPct / 100);
-            const currentSV_social = Math.max(0, baseSV_social_sim_full + simActualBonus - dmgShare_sim) * (1 + simSvTotalPct / 100);
-            const currentFormulaSV = currentIV_full + currentEV_full;
-            const currentTV = currentMV + currentIV_full + currentEV_full + currentSV_social;
-            const currentDefenseBonus = currentMV === 0 ? (currentFormulaSV > 0 ? -0.9 : 0) : Math.max(-0.9, 2 - (currentFormulaSV / currentMV));
-            const currentAttackChanceBonus = currentMV === 0 ? (currentFormulaSV > 0 ? 3.0 : -0.9) : Math.max(-0.9, (currentFormulaSV / (2 * currentMV)) - 0.9);
-            const currentMaxAttackRoll = Math.max(2, Math.min(100, Math.round(25 * (currentAttackChanceBonus + 1))));
-            const currentBaseGarrisonCR = newState.staff.reduce((s, st) => s + (st.cr * st.quantity), 0);
-            const currentGarrisonCR = Math.max(0, currentBaseGarrisonCR * (1 + currentDefenseBonus));
-            const currentAttackCR = Math.max(0.5, Math.min(30, (currentMV + currentIV_full + currentEV_full) / 2000));
-            
-            // Count previous weeks by counting WOCHE_SEPARATOR markers (1 per week)
-            const weekNumber = (newState.simulationLog || []).filter(l => l.startsWith('__WEEK__')).length + 1;
-            // Push a special separator entry that marks the start of this week
-            newLog.push(`__WEEK__${weekNumber}__${dateStamp}`);
-
-            const baseIV_sim_scaled = calculateSimScaledValue('industrial', newState.components);
-            const shopScaledSim = calculateSimScaledValue('economic', newState.components);
-            const tavernScaledSim = newState.components
-                .filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed')
-                .reduce((sum, c) => {
-                    const tj = c.jobSlots?.length || 0;
-                    const fj = c.jobSlots?.filter(j => j.filledBy).length || 0;
-                    const eff = tj > 0 ? fj / tj : 0;
-                    return sum + (c.pureCost ?? c.baseCost) * simGlobalScale * eff * 0.4;
-                }, 0);
-            const simTavernTotal = newState.components.filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed').reduce((s, c) => s + (c.pureCost ?? c.baseCost) * simGlobalScale, 0);
-            const simBaseExcl = newState.components.filter(c => c.classification !== 'economic_social' && c.constructionStatus === 'completed').reduce((s, c) => s + (c.pureCost ?? c.baseCost) * simGlobalScale, 0) + wallValue_sim;
-            const simTavernBonusPct = simBaseExcl > 0 ? (simTavernTotal / simBaseExcl) * 200 : 0;
-            const simShopBonus = shopScaledSim * (simTavernBonusPct / 100);
-            const baseEV_sim_scaled = shopScaledSim + tavernScaledSim + simShopBonus;
-            const ivTotalPct = simIvTotalPct;
-            const evTotalPct = simEvTotalPct;
-            const currentIV_scaled = Math.max(0, baseIV_sim_scaled - dmgShare_sim) * (1 + ivTotalPct / 100);
-            const currentEV_scaled = Math.max(0, baseEV_sim_scaled - dmgShare_sim) * (1 + evTotalPct / 100);
-            
-            const simIvRate = (newState.ivRate || 2.0) / 100;
-            const simEvRate = (newState.evRate || 10.0) / 100;
-            const industrialPotSim = currentIV_scaled * simIvRate;
-            const efficiency = currentEV_scaled > 0 ? Math.min(1, currentIV_scaled / currentEV_scaled) : 0;
-            const economicPotSim = currentEV_scaled * simEvRate * efficiency;
-            const profit = industrialPotSim + economicPotSim;
-            newLog.push(`Woche ${weekNumber}${dateStamp} (Wirtschaft): Einnahmen von ${profit.toFixed(2)} GP erzielt.`);
-
-            const compVal = (currentMV + currentIV_full + currentEV_full) * 2;
-            const salRedPerc = compVal > 0 ? Math.min(100, (currentSV_social / compVal) * 100) : 0;
-            const baseStaffCost = newState.staff.reduce((sum, s) => sum + s.totalCost, 0);
-            const staffCost = baseStaffCost * (1 - salRedPerc / 100);
-
-            const completedComponentsTotal = newState.components.filter(c => c.constructionStatus === 'completed').reduce((sum, c) => sum + c.totalCost, 0);
-            const completedWallsTotal = newState.walls.filter(w => w.constructionStatus === 'completed').reduce((sum, w) => sum + w.totalCost, 0);
-            const completedEnchantmentsTotal = (newState.enchantments||[]).filter(e => e.constructionStatus === 'completed').reduce((sum, e) => sum + e.price5e, 0);
-            
-            // Logic for Servant Penalty in Simulation
-            const totalArea_sim = newState.components.reduce((sum, c) => sum + c.area, 0);
-            const requiredServants_sim = Math.ceil(totalArea_sim / 2000);
-            const currentServants_sim = newState.staff
-                  .filter(s => s.hirelingKey === 'unskilled')
-                  .reduce((sum, s) => sum + s.quantity, 0);
-            const missingServants_sim = Math.max(0, requiredServants_sim - currentServants_sim);
-            const maintenancePenaltyMultiplier_sim = 1 + missingServants_sim;
-
-            const maintenanceCost = ((completedComponentsTotal + completedWallsTotal) * 0.01 / 52) * maintenancePenaltyMultiplier_sim; // Enchantments: kein Unterhalt
-            const totalUpkeep = staffCost + maintenanceCost;
-            const netIncome = profit - totalUpkeep;
-            const previousTreasury = newState.strongholdTreasury || 0;
-            newState.strongholdTreasury = previousTreasury + netIncome;
-            newLog.push(`Woche ${weekNumber}${dateStamp} (Wirtschaft): Nettoeinkommen von ${netIncome.toFixed(2)} GP. Neues Vermögen: ${newState.strongholdTreasury.toFixed(2)} GP.`);
-            if (missingServants_sim > 0) {
-                newLog.push(`Woche ${weekNumber}${dateStamp} (Wartung): ACHTUNG! Wartungskosten um ${missingServants_sim * 100}% erhöht durch Personalmangel (Fehlende Diener: ${missingServants_sim}).`);
-            }
-            if (simActualBonus < simPotentialBonus) {
-                newLog.push(`Woche ${weekNumber}${dateStamp} (Sozial): Priester-Bonus ist am Limit! Baue mehr Kapellen, um ${Math.round(simPotentialBonus - simActualBonus)} GP potenziellen Sozialwert freizuschalten.`);
-            }
-            
-            const scaledShopValue_sim = newState.components
-                .filter(c => c.constructionStatus === 'completed' && c.name.toLowerCase().includes('shop'))
-                .reduce((sum, c) => {
-                    const baseForMerchant = (c.pureCost ?? c.baseCost) * simGlobalScale;
-                    if (!c.jobSlots || c.jobSlots.length === 0) return sum + baseForMerchant;
-                    const totalJobs = c.jobSlots.length;
-                    const filledJobs = c.jobSlots.filter(j => j.filledBy !== null).length;
-                    const efficiencyRatio = totalJobs > 0 ? filledJobs / totalJobs : 1;
-                    return sum + (baseForMerchant * efficiencyRatio);
-                }, 0);
-            const currentTotalMerchantGold = scaledShopValue_sim * 0.25;
-            newLog.push(`Woche ${weekNumber}${dateStamp} (Wirtschaft): Händlergold wurde auf ${currentTotalMerchantGold.toFixed(2)} GP zurückgesetzt.`);
-            newState.merchantGoldSpentThisWeek = 0;
-
-            const attackRoll = Math.random() * 100 + 1;
-            if (attackRoll <= currentMaxAttackRoll) {
-                let damageGP = 0;
-                if (currentGarrisonCR <= 0) { damageGP = currentTV * 2; } else { damageGP = (currentTV * (currentAttackCR / currentGarrisonCR)) / 10; }
-                const minDamage = currentTV * 0.01;
-                const maxDamage = currentTV * 2;
-                damageGP = Math.max(minDamage, Math.min(maxDamage, damageGP));
-                newLog.push(`Woche ${weekNumber}${dateStamp} (Verteidigung): 🚨 ANGRIFF! Festung erleidet ${damageGP.toFixed(0)} GP Schaden. (Angreifer CR: ${currentAttackCR.toFixed(2)} vs. Garnison CR: ${currentGarrisonCR.toFixed(2)})`);
-                newState.totalDamage += damageGP;
-            } else {
-                newLog.push(`Woche ${weekNumber}${dateStamp} (Verteidigung): Kein Angriff (Wurf: ${attackRoll.toFixed(0)} vs. Ziel: ${currentMaxAttackRoll.toFixed(0)}).`);
-            }
-            newState.simulationLog = newLog;
-            return newState;
-        });
+        const nextState=simulateStrongholdWeek(stateRef.current,nextSimulationDate,logDateForThisRun);
+        stateRef.current=nextState;
+        setState(nextState);
     }, []);
 
     const resources = useMemo(() => {
@@ -2761,6 +2167,7 @@ const useStronghold = () => {
 
   return {
     ...state,
+    storageStatus, storageReady, storageNotice, exportAllSlots, exportSafetyBackup, setMapImage, financials,
     setSite, addComponent, removeComponent, renameComponent, updateComponentClassification, addWall, removeWall, renameWall, addStaff, removeStaff, assignStaffToJob, unassignStaffFromJob,
     addEnchantment, removeEnchantment, renameEnchantment,
     addEnchantmentPin, moveEnchantmentPin, removeEnchantmentPin,
@@ -2801,33 +2208,29 @@ const useStronghold = () => {
     industrialValueForProfit,
     economicValueForProfit,
     tavernBonus,
-    baseScaledIV: calculateScaledValue('industrial'),
-    baseScaledEV: (() => {
-        const shopScaled = state.components.filter(c => c.classification === 'economic' && c.constructionStatus === 'completed').reduce((sum, c) => { const tj = c.jobSlots?.length||0; const fj = c.jobSlots?.filter(j=>j.filledBy).length||0; const eff = tj>0?fj/tj:1; return sum+(c.pureCost??c.baseCost)*eff; }, 0);
-        const tavernScaled = state.components.filter(c => c.classification === 'economic_social' && c.constructionStatus === 'completed').reduce((sum, c) => { const tj = c.jobSlots?.length||0; const fj = c.jobSlots?.filter(j=>j.filledBy).length||0; const eff = tj>0?fj/tj:0; return sum+(c.pureCost??c.baseCost)*eff*0.4; }, 0);
-        return shopScaled + tavernScaled;
-    })(),
-    baseScaledShopEV: state.components.filter(c => c.classification === 'economic' && c.constructionStatus === 'completed').reduce((sum, c) => { const tj = c.jobSlots?.length||0; const fj = c.jobSlots?.filter(j=>j.filledBy).length||0; const eff = tj>0?fj/tj:1; return sum+(c.pureCost??c.baseCost)*eff; }, 0),
+    baseScaledIV: financials.baseScaledIV,
+    baseScaledEV: financials.baseScaledEV,
+    baseScaledShopEV: financials.baseScaledShopEV,
 
   };
 };
 
 // --- From components/Header.tsx ---
-const Header = () => (
-  React.createElement("header", { className: "text-center mb-6 p-5 bg-gradient-to-br from-gold to-gold-dark dark:from-wood-dark dark:to-gray-900 border-4 border-wood dark:border-gold-dark rounded-lg shadow-inner shadow-black/20" },
-    React.createElement("h1", { className: "font-medieval text-4xl sm:text-5xl text-wood-dark dark:text-gold-light drop-shadow-[2px_2px_3px_rgba(0,0,0,0.3)] mb-2" },
-      "⚔️ D&D Stronghold Builder ⚔️"
-    ),
-    React.createElement("p", { className: "text-lg text-wood-text dark:text-parchment-light italic" }, "Build Your Fantasy Fortress with Precision")
-  )
+const Header = () => React.createElement('header',{className:'brand-header'},
+    React.createElement('div',{className:'brand-eyebrow'},'BOLLWERK · KAMPAGNENVERWALTUNG'),
+    React.createElement('h1',null,'D&D Stronghold Builder',React.createElement('span',{className:'brand-version'},'VERSION 2.0')),
+    React.createElement('p',null,'Deine Festung. Alle Werte. Klar nachvollziehbar.')
 );
 
 // --- From components/Tabs.tsx ---
 const Tabs = ({ activeTab, setActiveTab }) => (
-  React.createElement("nav", { className: "flex flex-col sm:flex-row bg-wood dark:bg-gray-700 rounded-t-lg overflow-hidden" },
+  React.createElement("nav", { "aria-label":"Bereiche des Bollwerks", className: "app-tabs flex flex-col sm:flex-row bg-wood dark:bg-gray-700 rounded-t-lg overflow-hidden" },
     TABS.map(tab => (
       React.createElement("button", {
         key: tab.id,
+        type:'button',
+        'aria-current':activeTab===tab.id?'page':undefined,
+        'aria-controls':'app-main',
         onClick: () => setActiveTab(tab.id),
         className: `flex-1 p-4 font-cinzel text-base font-semibold cursor-pointer transition-all duration-300 ease-in-out border-b-2 sm:border-b-0 sm:border-r-2 border-wood-dark dark:border-gray-900 last:border-r-0
           ${activeTab === tab.id
@@ -2835,7 +2238,7 @@ const Tabs = ({ activeTab, setActiveTab }) => (
             : 'bg-wood-light dark:bg-gray-600 text-parchment-bg dark:text-gray-300 hover:bg-gold-dark dark:hover:bg-gold dark:hover:text-wood-dark'
           }`
       },
-      `${tab.icon} ${tab.label}`
+      React.createElement('span',{className:'tab-icon','aria-hidden':true},tab.icon),React.createElement('span',null,tab.label)
       )
     ))
   )
@@ -2983,10 +2386,10 @@ const SiteTab = ({ stronghold }) => {
 
     return (
         React.createElement("div", null,
-            React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🏰 Site Selection"),
+            React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🏰 Standort wählen"),
             React.createElement("p", { className: "mb-6" }, "Wähle den Standort für deine Festung. Der Standort-Modifikator erhöht oder senkt die Baukosten ALLER Räume und Mauern (Klima + Siedlung + Merkmale werden addiert). Beispiel: +10% Modifikator auf einen Raum für 1.000 GP kostet dann 1.100 GP. Der Modifikator beeinflusst ausschließlich die Baukosten, nicht den späteren Wert oder Unterhalt."),
             React.createElement("div", { className: "flex flex-wrap gap-6" },
-                React.createElement(FormGroup, { label: "Climate/Terrain Type" },
+                React.createElement(FormGroup, { label: "Klima / Gelände" },
                     React.createElement("select", { name: "climate", value: site.climate, onChange: handleChange, className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light focus:border-wood dark:focus:border-gold-light focus:outline-none focus:ring-2 focus:ring-wood-light dark:focus:ring-gold-light" },
                         React.createElement("option", { value: "" }, "Wähle Klima/Gelände"),
                         Object.entries(SITE_MODIFIERS.climate)
@@ -3015,7 +2418,7 @@ const SiteTab = ({ stronghold }) => {
                             })
                     )
                 ),
-                React.createElement(FormGroup, { label: "Primary Settlement" },
+                React.createElement(FormGroup, { label: "Nächste Siedlung" },
                     React.createElement("select", { name: "settlement", value: site.settlement, onChange: handleChange, className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light focus:border-wood dark:focus:border-gold-light focus:outline-none focus:ring-2 focus:ring-wood-light dark:focus:ring-gold-light" },
                         React.createElement("option", { value: "" }, "Wähle Siedlung"),
                         Object.entries(SITE_MODIFIERS.settlement).map(([key, mod]) => 
@@ -3033,7 +2436,7 @@ const SiteTab = ({ stronghold }) => {
                 React.createElement("p", { className: "mt-1 text-sm text-wood-text/80 dark:text-parchment-bg/70 italic" }, description)
             ),
             React.createElement("div", { className: "mb-6" },
-                React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Nearby Features"),
+                React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Merkmale der Umgebung"),
                 React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2" },
                     Object.entries(SITE_MODIFIERS.features)
                         .filter(([key]) => !HIDDEN_FEATURES.has(key))
@@ -3194,7 +2597,7 @@ const SiteTab = ({ stronghold }) => {
             ),
 
             React.createElement("div", { className: "mt-8 bg-wood/10 dark:bg-gray-700/30 border-2 border-wood-light dark:border-gray-600 rounded-lg p-4" },
-                React.createElement("h3", { className: "text-xl font-semibold text-wood-dark dark:text-gold-light" }, "Current Site Modifier: ", 
+                React.createElement("h3", { className: "text-xl font-semibold text-wood-dark dark:text-gold-light" }, "Aktueller Baukostenmodifikator: ",
                     React.createElement("span", { className: `ml-2 font-bold ${siteModifier > 0 ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400'}` },
                         `${siteModifier > 0 ? `+${siteModifier}` : siteModifier}%`
                     )
@@ -3770,13 +3173,13 @@ const RoomBuilderForm = ({ stronghold }) => {
         React.createElement("div", { className: "space-y-6" },
             React.createElement("div", { className: "grid md:grid-cols-2 gap-6" },
                  React.createElement("div", null,
-                    React.createElement("label", { htmlFor: "componentCategory", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Category"),
+                    React.createElement("label", { htmlFor: "componentCategory", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Kategorie"),
                     React.createElement("select", { id: "componentCategory", value: category, onChange: handleCategoryChange, className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light focus:border-wood dark:focus:border-gold-light focus:outline-none focus:ring-2 focus:ring-wood-light dark:focus:ring-gold-light" },
                         Object.keys(COMPONENTS).map(cat => React.createElement("option", { key: cat, value: cat }, cat))
                     )
                 ),
                 React.createElement("div", null,
-                    React.createElement("label", { htmlFor: "componentSelect", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Component"),
+                    React.createElement("label", { htmlFor: "componentSelect", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Raum / Anlage"),
                     React.createElement("select", { id: "componentSelect", value: componentName, onChange: e => setComponentName(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light focus:border-wood dark:focus:border-gold-light focus:outline-none focus:ring-2 focus:ring-wood-light dark:focus:ring-gold-light" },
                         Object.keys(COMPONENTS[category]).map(name => 
                             React.createElement("option", { key: name, value: name },
@@ -3853,7 +3256,7 @@ const RoomBuilderForm = ({ stronghold }) => {
             ),
             !isFixedSize && React.createElement("div", { className: "grid md:grid-cols-2 gap-6" },
                 React.createElement("div", null,
-                    React.createElement("label", { htmlFor: "length", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Length (feet)"),
+                    React.createElement("label", { htmlFor: "length", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Länge (Fuß)"),
                     React.createElement("input", { type: "number", id: "length", value: length, 
                         onChange: e => setLength(parseInt(e.target.value) || 0), 
                         onBlur: () => handleDimensionBlur(length, setLength, minLength),
@@ -3861,7 +3264,7 @@ const RoomBuilderForm = ({ stronghold }) => {
                         className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light focus:border-wood dark:focus:border-gold-light focus:outline-none focus:ring-2 focus:ring-wood-light dark:focus:ring-gold-light" })
                 ),
                 React.createElement("div", null,
-                    React.createElement("label", { htmlFor: "width", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Width (feet)"),
+                    React.createElement("label", { htmlFor: "width", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Breite (Fuß)"),
                     React.createElement("input", { type: "number", id: "width", value: width, 
                         onChange: e => setWidth(parseInt(e.target.value) || 0),
                         onBlur: () => handleDimensionBlur(width, setWidth, minWidth),
@@ -3870,10 +3273,10 @@ const RoomBuilderForm = ({ stronghold }) => {
                 )
             ),
              React.createElement("div", { className: "bg-wood/10 dark:bg-gray-700/30 p-4 rounded-lg border-l-4 border-wood-light dark:border-gray-500 space-y-2" },
-                !isFixedSize && React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Area:"), React.createElement("span", null, `${area} sq ft`)),
-                !isFixedSize && React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Cost per sq ft:"), React.createElement("span", null, `${costPerSqFt.toFixed(2)} gp`)),
+                !isFixedSize && React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Fläche:"), React.createElement("span", null, `${area} sq ft`)),
+                !isFixedSize && React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis pro Quadratfuß:"), React.createElement("span", null, `${costPerSqFt.toFixed(2)} gp`)),
                 React.createElement("div", { className: "flex justify-between" },
-                    React.createElement("strong", null, isFixedSize ? "Stückpreis:" : "Base Cost:"),
+                    React.createElement("strong", null, isFixedSize ? "Stückpreis:" : "Basispreis:"),
                     React.createElement("span", null,
                         globalPriceScale !== 1.0 && Math.abs(originalBaseCost - calculatedBaseCost) > 1
                             ? React.createElement(React.Fragment, null,
@@ -3883,7 +3286,7 @@ const RoomBuilderForm = ({ stronghold }) => {
                             : `${calculatedBaseCost.toFixed(0)} gp`
                     )
                 ),
-                React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Adjusted Cost (Site Mod):"), React.createElement("span", null, `${adjustedCost.toFixed(0)} gp`))
+                React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis mit Standort:"), React.createElement("span", null, `${adjustedCost.toFixed(0)} gp`))
             ),
             React.createElement(CalculatedBenefitsDisplay, { 
                 area: area, 
@@ -3896,7 +3299,7 @@ const RoomBuilderForm = ({ stronghold }) => {
                 totalChapelValue: totalChapelValue,
             }),
             React.createElement("div", { className: "bg-blue-900/10 dark:bg-blue-900/30 p-4 rounded-lg border-l-4 border-blue-600 dark:border-blue-400" },
-                React.createElement("h4", { className: "text-xl font-semibold text-blue-800 dark:text-blue-200" }, "📖 Room Description"),
+                React.createElement("h4", { className: "text-xl font-semibold text-blue-800 dark:text-blue-200" }, "📖 Beschreibung"),
                 React.createElement("p", { className: "mt-2 text-wood-text/80 dark:text-parchment-bg/70 italic" }, description),
                 ROOM_MECHANICS[componentName] && React.createElement("div", { className: "mt-3 pt-3 border-t border-blue-500/30 dark:border-blue-400/30" },
                     React.createElement("h5", { className: "text-sm font-bold text-blue-700 dark:text-blue-300 mb-1 flex items-center gap-1" },
@@ -3907,18 +3310,18 @@ const RoomBuilderForm = ({ stronghold }) => {
                 )
             ),
             React.createElement("div", { className: "bg-green-900/10 dark:bg-green-900/30 p-4 rounded-lg border-l-4 border-green-600 dark:border-green-400 space-y-4" },
-                React.createElement("h4", { className: "text-xl font-semibold text-green-800 dark:text-green-200" }, "🏗️ Construction Options"),
+                React.createElement("h4", { className: "text-xl font-semibold text-green-800 dark:text-green-200" }, "🏗️ Bauoptionen"),
                 React.createElement("div", null,
-                    React.createElement("label", { htmlFor: "componentRushCharge", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "⚡ Rush Charge"),
+                    React.createElement("label", { htmlFor: "componentRushCharge", className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "⚡ Beschleunigter Bau"),
                     React.createElement("select", { id: "componentRushCharge", value: rushPercent, onChange: e => setRushPercent(parseInt(e.target.value)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light focus:border-wood dark:focus:border-gold-light focus:outline-none focus:ring-2 focus:ring-wood-light dark:focus:ring-gold-light" },
                         [0, 10, 20, 30, 40, 50, 60, 70].map(p => React.createElement("option", { key: p, value: p }, p === 0 ? "Standard Construction (0%)" : `Rush ${p}% (+${p}% cost, -${p}% time)`))
                     )
                 ),
-                 React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("span", null, "⏱️ Construction Time:"), React.createElement("span", null, `${constructionDays} days`)),
-                React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Total Cost (with Rush):"), React.createElement("span", null, `${totalCost.toFixed(0)} gp`))
+                 React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("span", null, "⏱️ Bauzeit:"), React.createElement("span", null, `${constructionDays} days`)),
+                React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Baupreis gesamt:"), React.createElement("span", null, `${totalCost.toFixed(0)} gp`))
             ),
             React.createElement("button", { onClick: handleAddComponent, className: "w-full sm:w-auto bg-gradient-to-br from-wood-light to-wood-dark text-parchment-bg dark:from-gold dark:to-gold-dark dark:text-wood-dark font-bold py-3 px-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark hover:from-gold-dark hover:to-gold-light hover:text-wood-dark dark:hover:from-gold-light dark:hover:to-gold transition-all duration-300 transform hover:-translate-y-0.5 shadow-md" },
-                "➕ Add to Stronghold"
+                "➕ Raum hinzufügen"
             )
         )
     );
@@ -3926,7 +3329,7 @@ const RoomBuilderForm = ({ stronghold }) => {
 const RoomsTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
-            React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🏠 Room Builder"),
+            React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🏠 Räume planen"),
             React.createElement("p", { className: "mb-6" }, "Baue Räume für deine Festung. Kosten = Basis-GP/sq ft × Fläche × (1 + Standort%) × (1 + Rush%). Räume skalieren mit der Fläche: größere Räume produzieren mehr Ressourcen, benötigen aber auch mehr Fachkräfte (Deckel: Math.ceil). Fertiggestellte Räume zählen zu Militär-, Industrie-, Öko- oder Sozialwert je nach Klassifizierung. Nur fertiggestellte Räume (✅) produzieren Ressourcen und Wert."),
             React.createElement(RoomBuilderForm, { stronghold: stronghold }),
             React.createElement(AddedComponentsList, { stronghold: stronghold })
@@ -3991,55 +3394,55 @@ const WallsTab = ({ stronghold }) => {
     return (
         React.createElement(React.Fragment, null,
             React.createElement("div", null,
-                React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🧱 Free-Standing Walls"),
+                React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🧱 Mauern planen"),
                 React.createElement("p", { className: "mb-6" }, "Baue freistehende Mauern. Kosten = Volumen (Länge × Höhe × Dicke) × GP/Kubikfuß × (1 + Rush%). Mauern zählen komplett zum Militärischen Wert (MV). Der MV verbessert den Verteidigungsbonus: je höher der MV im Verhältnis zu IV+EV, desto stärker ist deine Garnison. HP pro 5'×5' Segment = Material-HP × Dicke/5."),
             
             React.createElement("div", { className: "space-y-6" },
                 React.createElement("div", { className: "grid md:grid-cols-2 lg:grid-cols-4 gap-6" },
                     React.createElement("div", null,
-                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Wall Type"),
+                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Material"),
                         React.createElement("select", { value: wallType, onChange: e => setWallType(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                             Object.keys(WALL_COSTS).map(type => React.createElement("option", { key: type, value: type }, type.charAt(0).toUpperCase() + type.slice(1)))
                         )
                     ),
                      React.createElement("div", null,
-                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Length (ft)"),
+                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Länge (Fuß)"),
                         React.createElement("input", { type: "number", value: length, onChange: e => setLength(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
                     ),
                      React.createElement("div", null,
-                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Height (ft)"),
+                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Höhe (Fuß)"),
                         React.createElement("input", { type: "number", value: height, onChange: e => setHeight(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
                     ),
                      React.createElement("div", null,
-                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Thickness (ft)"),
+                        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Dicke (Fuß)"),
                         React.createElement("input", { type: "number", step: "0.5", value: thickness, onChange: e => setThickness(Math.max(0.5, parseFloat(e.target.value) || 0.5)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
                     )
                 ),
 
                  React.createElement("div", { className: "bg-wood/10 dark:bg-gray-700/30 p-4 rounded-lg border-l-4 border-wood-light dark:border-gray-500 space-y-2" },
-                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Volume:"), React.createElement("span", null, `${volume.toFixed(1)} cubic ft`)),
-                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Base Cost (per cubic ft):"), React.createElement("span", null, `${baseCostPerFt.toFixed(2)} gp`)),
-                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Calculated Base Cost:"), React.createElement("span", null, `${pureCost.toFixed(0)} gp`)),
-                    React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("strong", null, "Adjusted Cost (Site Mod):"), React.createElement("span", null, `${baseTotalCost.toFixed(0)} gp`))
+                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Volumen:"), React.createElement("span", null, `${volume.toFixed(1)} cubic ft`)),
+                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis pro Kubikfuß:"), React.createElement("span", null, `${baseCostPerFt.toFixed(2)} gp`)),
+                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Basispreis gesamt:"), React.createElement("span", null, `${pureCost.toFixed(0)} gp`)),
+                    React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("strong", null, "Preis mit Standort:"), React.createElement("span", null, `${baseTotalCost.toFixed(0)} gp`))
                  ),
 
                  React.createElement("div", { className: "bg-green-900/10 dark:bg-green-900/30 p-4 rounded-lg border-l-4 border-green-600 dark:border-green-400 space-y-4" },
-                     React.createElement("h4", { className: "text-xl font-semibold text-green-800 dark:text-green-200" }, "🏗️ Construction Options"),
-                     React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "⚡ Rush Charge"),
+                     React.createElement("h4", { className: "text-xl font-semibold text-green-800 dark:text-green-200" }, "🏗️ Bauoptionen"),
+                     React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "⚡ Beschleunigter Bau"),
                      React.createElement("select", { value: rushPercent, onChange: e => setRushPercent(parseInt(e.target.value)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                          [0, 10, 20, 30, 40, 50, 60, 70].map(p => React.createElement("option", { key: p, value: p }, p === 0 ? "Standard Construction (0%)" : `Rush ${p}% (+${p}% cost, -${p}% time)`))
                      ),
-                     React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("span", null, "⏱️ Construction Time:"), React.createElement("span", null, `${constructionDays} days`)),
-                     React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Total Cost (with Rush):"), React.createElement("span", null, `${totalCost.toFixed(0)} gp`))
+                     React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("span", null, "⏱️ Bauzeit:"), React.createElement("span", null, `${constructionDays} days`)),
+                     React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Baupreis gesamt:"), React.createElement("span", null, `${totalCost.toFixed(0)} gp`))
                  ),
 
                  React.createElement("div", { className: "bg-blue-900/10 dark:bg-blue-900/30 p-4 rounded-lg border-l-4 border-blue-600 dark:border-blue-400" },
-                    React.createElement("h4", { className: "text-xl font-semibold text-blue-800 dark:text-blue-200" }, "📖 Material Description"),
+                    React.createElement("h4", { className: "text-xl font-semibold text-blue-800 dark:text-blue-200" }, "📖 Materialbeschreibung"),
                     React.createElement("p", { className: "mt-2 text-wood-text/80 dark:text-parchment-bg/70 italic" }, description)
                  ),
                  
                  React.createElement("div", { className: "bg-red-900/10 dark:bg-red-900/30 p-4 rounded-lg border-l-4 border-red-600 dark:border-red-400" },
-                     React.createElement("h4", { className: "text-xl font-semibold text-red-800 dark:text-red-200" }, "🛡️ Wall Durability (per 5'x5' segment)"),
+                     React.createElement("h4", { className: "text-xl font-semibold text-red-800 dark:text-red-200" }, "🛡️ Widerstand pro 5 × 5 Fuß Abschnitt"),
                      durability ? (
                         React.createElement("div", { className: "mt-2 grid grid-cols-3 gap-4 text-center" },
                             React.createElement("div", null, React.createElement("div", { className: "font-bold text-lg" }, durabilityHpDisplay), React.createElement("div", null, "HP")),
@@ -4050,7 +3453,7 @@ const WallsTab = ({ stronghold }) => {
                  ),
 
                 React.createElement("button", { onClick: handleAddWall, className: "w-full sm:w-auto bg-gradient-to-br from-wood-light to-wood-dark text-parchment-bg dark:from-gold dark:to-gold-dark dark:text-wood-dark font-bold py-3 px-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark hover:from-gold-dark hover:to-gold-light hover:text-wood-dark dark:hover:from-gold-light dark:hover:to-gold transition-all duration-300 transform hover:-translate-y-0.5 shadow-md" },
-                    "➕ Add Wall Section"
+                    "➕ Mauerabschnitt hinzufügen"
                 )
             )
         ),
@@ -4182,10 +3585,10 @@ const MountPurchaseForm = ({ stronghold }) => {
                 title: "Mount-Voraussetzungen nicht erfüllt",
                 confirmLabel: "🐴 Trotzdem eintragen"
             }),
-            React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light -mb-2" }, "🐎 Purchase Mounts"),
+            React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light -mb-2" }, "🐎 Reittiere verwalten"),
             React.createElement("div", { className: "grid md:grid-cols-2 gap-6" },
                 React.createElement("div", null,
-                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Mount Type"),
+                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Reittiertyp"),
                     React.createElement("select", { value: mountKey, onChange: e => setMountKey(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                         Object.entries(MOUNT_DATA).map(([key, data]) => (
                             React.createElement("option", { key: key, value: key }, `${data.name} (${data.size} Slot${data.size > 1 ? 's' : ''}, ${data.cost.toFixed(1)} gp/Woche)`)
@@ -4193,12 +3596,12 @@ const MountPurchaseForm = ({ stronghold }) => {
                     )
                 ),
                 React.createElement("div", null,
-                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Quantity"),
+                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Anzahl"),
                     React.createElement("input", { type: "number", value: quantity, onChange: e => setQuantity(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" })
                 )
             ),
             React.createElement("div", null,
-                React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Custom Name (Optional)"),
+                React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Name (optional)"),
                 React.createElement("input", { type: "text", value: customName, onChange: e => setCustomName(e.target.value), placeholder: "e.g., Shadowfax, Betsy", className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" })
             ),
 
@@ -4408,10 +3811,10 @@ const HirelingForm = ({ stronghold }) => {
                 title: "Voraussetzungen nicht erfüllt",
                 confirmLabel: "👥 Trotzdem einstellen"
             }),
-            React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light -mb-2" }, "Hire New Staff"),
+            React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light -mb-2" }, "Personal einstellen"),
             React.createElement("div", { className: "grid md:grid-cols-2 gap-6" },
                 React.createElement("div", null,
-                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Hireling Type"),
+                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Personaltyp"),
                     React.createElement("select", { value: hirelingKey, onChange: e => setHirelingKey(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                         Object.entries(HIRELING_DATA).map(([key, data]) => (
                             React.createElement("option", { key: key, value: key }, `${data.name} (${data.cost} gp/Woche)`)
@@ -4419,19 +3822,19 @@ const HirelingForm = ({ stronghold }) => {
                     )
                 ),
                 React.createElement("div", null,
-                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Quantity"),
+                    React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Anzahl"),
                     React.createElement("input", { type: "number", value: quantity, onChange: e => setQuantity(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" })
                 )
             ),
             React.createElement("div", null,
-                React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Custom Role (Optional)"),
+                React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Name oder Aufgabe (optional)"),
                 React.createElement("input", { type: "text", value: customRole, onChange: e => setCustomRole(e.target.value), placeholder: "e.g., Spy, Gardener, Guard Captain", className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" })
             ),
             React.createElement("div", null,
                 React.createElement("div", { className: "flex items-center space-x-3" },
                     React.createElement("input", { id: "volunteer-check", type: "checkbox", checked: isVolunteer, onChange: e => setIsVolunteer(e.target.checked), className: "h-5 w-5 rounded border-gold dark:border-gray-500 text-wood dark:text-gold-dark focus:ring-wood-light dark:focus:ring-gold-light" }),
                     React.createElement("label", { htmlFor: "volunteer-check", className: "font-semibold text-wood-dark dark:text-gold-light cursor-pointer" },
-                        "Hire as Volunteer (2 sp/day)"
+                        "Als Freiwillige einstellen (2 SP/Tag)"
                     )
                 ),
                 React.createElement("p", { className: "text-sm text-wood-text/70 dark:text-parchment-bg/60 mt-1 italic pl-8" },
@@ -4440,7 +3843,7 @@ const HirelingForm = ({ stronghold }) => {
             ),
             React.createElement("div", { className: "bg-parchment-light/50 dark:bg-gray-800/40 p-4 rounded-lg text-lg" },
                 React.createElement("div", { className: "flex justify-between" },
-                    React.createElement("span", null, "Total Weekly Cost for Selection:"),
+                    React.createElement("span", null, "Wochenkosten dieser Auswahl:"),
                     React.createElement("span", { className: "font-bold" }, `${totalCost.toFixed(2)} gp`)
                 )
             ),
@@ -4565,7 +3968,7 @@ const StaffTab = ({ stronghold }) => {
 
     return (
         React.createElement("div", null,
-            React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "👥 Staff & Hirelings"),
+            React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "👥 Personal & Versorgung"),
             React.createElement("p", { className: "mb-6" }, "Stelle Personal ein und weise Fachkräfte (Skilled Hirelings, ⭐ blau) per Drag & Drop Jobs zu. RESSOURCEN skalieren proportional mit besetzten Jobs (z.B. 1/2 Köche = 50% Nahrung). UNTERKUNFT: Ungelernte → Dienerquartiere, Skilled → Schlafzimmer, CR ≤½ → Kaserne, CR 1–2 → Schlafzimmer, CR ≥3 → Suite. Freiwillige kosten 1,4 GP/Woche, brauchen Nahrung & irgendeinen Schlafplatz, aber KEINE Essensplätze oder Waffenkammer. Wöchentliche Gehälter werden durch den Sozialen Wert reduziert: Ersparnis = Gehälter × min(100%, SV / ((MV+IV+EV)×2))."),
             React.createElement("div", { className: "bg-wood/10 dark:bg-gray-700/30 p-6 rounded-lg border-2 border-wood-light dark:border-gray-600 space-y-2 mb-8" },
                 React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-2 text-center" }, "🛏️ Unterkünfte & Versorgung"),
@@ -4599,7 +4002,7 @@ const StaffTab = ({ stronghold }) => {
             React.createElement("div", { className: "grid lg:grid-cols-2 gap-8" },
                 React.createElement("div", { onDrop: handleDropOnAvailable, onDragOver: allowDrop },
                     React.createElement("div", { className: "flex items-center justify-between mb-4 gap-2 flex-wrap" },
-                        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light" }, "✅ Available Staff & Mounts"),
+                        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light" }, "✅ Verfügbares Personal & Reittiere"),
                         React.createElement("select", {
                             value: staffSort, onChange: e => setStaffSort(e.target.value),
                             className: "text-xs p-1.5 border border-gold dark:border-gray-500 rounded bg-white/80 dark:bg-gray-700 dark:text-parchment-light"
@@ -4651,7 +4054,7 @@ const StaffTab = ({ stronghold }) => {
                 ),
                 React.createElement("div", null,
                     React.createElement("div", { className: "flex items-center justify-between mb-4 gap-2 flex-wrap" },
-                        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light" }, "📋 Open Positions"),
+                        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light" }, "📋 Arbeitsplätze"),
                         React.createElement("select", {
                             value: posSort, onChange: e => setPosSort(e.target.value),
                             className: "text-xs p-1.5 border border-gold dark:border-gray-500 rounded bg-white/80 dark:bg-gray-700 dark:text-parchment-light"
@@ -4696,7 +4099,13 @@ const StaffTab = ({ stronghold }) => {
                                             )
                                         )
                                     ) : (
-                                        React.createElement("div", { className: "text-center text-gray-500 dark:text-gray-400 italic text-sm p-2" }, "Drop Skilled Hireling here")
+                                        React.createElement("div", null,
+    React.createElement("div", {className:"text-center text-gray-500 dark:text-gray-400 text-xs p-2"}, "Fachkraft zuweisen oder hierher ziehen"),
+    React.createElement("select", {className:"job-assignment-select", "aria-label":`Fachkraft zuweisen: ${job.role} (${job.componentCustomName || job.componentName})`, value:"", onChange:event=>{if(event.target.value)assignStaffToJob(event.target.value,job.id);}},
+        React.createElement("option",{value:""},"Verfügbare Fachkraft wählen…"),
+        staff.filter(member=>member.hirelingKey==='skilled'&&!member.assignedJobId).map(member=>React.createElement("option",{key:member.id,value:member.id},`${member.customRole || member.hirelingType} (${member.quantity} verfügbar)`))
+    )
+)
                                     )
                                 )
                             )
@@ -5005,16 +4414,14 @@ const ROOM_MECHANICS = {
 };
 
 const formatDateDE = (iso) => {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return '—';
-    return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const day=calendarDayNumber(iso);
+    return Number.isFinite(day)?new Date(day*86400000).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}):'—';
 };
 const parseDateLocal = (value) => {
     if (!value) return null;
     if (value instanceof Date) return new Date(value.getFullYear(), value.getMonth(), value.getDate());
     const match = String(value).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (match) { const result=new Date(0);result.setHours(0,0,0,0);result.setFullYear(Number(match[1]),Number(match[2])-1,Number(match[3]));return result; }
     const d = new Date(value);
     if (isNaN(d.getTime())) return null;
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -5032,11 +4439,7 @@ const toIsoDate = (date) => {
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
 };
-const addDaysIso = (isoDate, days) => {
-    const d = parseDateLocal(isoDate) || new Date();
-    d.setDate(d.getDate() + days);
-    return toIsoDate(d);
-};
+const addDaysIso = (date,days) => addCalendarDays(date,days);
 const getConstructionTotalDays = (item) => {
     if (!item) return 1;
     if (item.constructionDays !== undefined && item.constructionDays !== null) {
@@ -5056,10 +4459,7 @@ const normalizeLastSimulationDate = (worldDateValue, simDateValue) => {
     if (world && sim && isBeforeDate(world, sim)) return world;
     return sim;
 };
-const fullWeeksBetween = (from, to) => {
-    const msPerWeek = 7 * 24 * 60 * 60 * 1000;
-    return Math.floor((toMidnight(to) - toMidnight(from)) / msPerWeek);
-};
+const fullWeeksBetween = (from,to) => Math.floor((calendarDayNumber(to)-calendarDayNumber(from))/7);
 
 // --- From components/ConstructionTab.tsx ---
 const ConfirmationModal = ({ isOpen, onClose, onConfirm, title, message }) => {
@@ -5208,7 +4608,8 @@ const EnchantmentMapView = ({ stronghold }) => {
     const { enchantments, enchantmentPins, addEnchantmentPin, moveEnchantmentPin, removeEnchantmentPin,
             drawElements, addDrawElement, removeDrawElement, updateDrawElement } = stronghold;
 
-    const [mapImage, setMapImage] = useState(() => { try { return localStorage.getItem(MAP_IMAGE_KEY)||null; } catch { return null; } });
+    const mapImage=stronghold.mapImage || null;
+    const setMapImage=stronghold.setMapImage;
     const [imgSize, setImgSize] = useState({ w: 1600, h: 900 });
     const [zoom, setZoom] = useState(1);
     const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -5225,6 +4626,8 @@ const EnchantmentMapView = ({ stronghold }) => {
     // Text editing overlay
     const [editingText, setEditingText] = useState(null); // { id, screenX, screenY }
 
+    const uploadTokenRef=useRef(0);
+    useEffect(()=>()=>{uploadTokenRef.current++;},[stronghold.activeSaveName]);
     const containerRef = useRef(null);
     const innerRef     = useRef(null);
     const fileInputRef = useRef(null);
@@ -5238,7 +4641,7 @@ const EnchantmentMapView = ({ stronghold }) => {
     useEffect(() => { panRef.current  = pan;  }, [pan]);
 
     // Refresh storage indicator whenever image changes
-    useEffect(() => { setStorageInfo(getStorageInfo()); }, [mapImage]);
+    useEffect(() => { setStorageInfo(getStorageInfo());setSelectedId(null);setZoom(1);setPan({x:0,y:0}); }, [mapImage,stronghold.activeSaveName]);
 
     const completed = useMemo(() => (enchantments||[]).filter(e => e.constructionStatus==='completed'), [enchantments]);
     const pins  = enchantmentPins || [];
@@ -5307,21 +4710,17 @@ const EnchantmentMapView = ({ stronghold }) => {
     const PIXEL_BUDGET = 4_000_000;
     const handleFile = (file) => {
         if (!file || !file.type.startsWith('image/')) return;
+        const uploadToken=++uploadTokenRef.current;
         const reader = new FileReader();
         reader.onload = (ev) => {
             const img = new Image();
             img.onload = () => {
+                if(uploadToken!==uploadTokenRef.current)return;
                 const scale = img.width*img.height > PIXEL_BUDGET ? Math.sqrt(PIXEL_BUDGET/(img.width*img.height)) : 1;
                 const canvas = document.createElement('canvas');
                 canvas.width  = Math.round(img.width *scale);
                 canvas.height = Math.round(img.height*scale);
                 canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                try { localStorage.removeItem(MAP_IMAGE_KEY); } catch {}
-                let stored = false;
-                for (const q of [0.88, 0.75, 0.60]) {
-                    try { localStorage.setItem(MAP_IMAGE_KEY, canvas.toDataURL('image/jpeg', q)); stored=true; break; } catch {}
-                }
-                if (!stored) console.warn('Map image too large for localStorage');
                 const url = canvas.toDataURL('image/jpeg', 0.88);
                 setImgSize({ w: canvas.width, h: canvas.height });
                 setMapImage(url);
@@ -5915,18 +5314,8 @@ const EnchantmentMapView = ({ stronghold }) => {
         ),
         React.createElement('input', { ref:fileInputRef, type:'file', accept:'image/*', onChange:e=>{handleFile(e.target.files?.[0]); e.target.value='';}, className:'hidden' }),
 
-        // ── localStorage indicator ───────────────────────────────────────────
-        React.createElement('div', { className:'flex items-center gap-2' },
-            React.createElement('span', { className:'text-xs text-wood-text/60 dark:text-parchment-bg/50' }, `💾 Lokaler Speicher: ${fmtBytes(storageInfo.used)} / ~5 MB`),
-            React.createElement('div', { className:'flex-1 max-w-32 h-2 bg-wood/10 dark:bg-gray-700 rounded-full overflow-hidden' },
-                React.createElement('div', { className:`h-full rounded-full transition-all ${storageColor}`, style:{ width:`${storageInfo.pct}%` } })
-            ),
-            React.createElement('span', { className:`text-xs font-semibold ${storageInfo.pct>80?'text-red-500':storageInfo.pct>55?'text-amber-500':'text-green-600 dark:text-green-400'}` },
-                `${storageInfo.pct.toFixed(0)}%`
-            )
-        ),
+        React.createElement('div',{className:'map-save-caption'},'💾 Dieses Kartenbild gehört zu diesem Spielstand und ist im JSON-Backup enthalten.'),
 
-        // ── No image placeholder ─────────────────────────────────────────────
         !mapImage && React.createElement('div', {
             className:'border-4 border-dashed border-wood/30 dark:border-gray-600 rounded-xl p-16 text-center cursor-pointer hover:border-wood/60 transition-colors',
             onClick:()=>fileInputRef.current?.click(),
@@ -6105,7 +5494,7 @@ const EnchantmentMapView = ({ stronghold }) => {
                     React.createElement('button', {
                         type:'button',
                         onClick:()=>{
-                            try{localStorage.removeItem(MAP_IMAGE_KEY);}catch{}
+
                             setMapImage(null); setZoom(1); setPan({x:0,y:0});
                             setStorageInfo(getStorageInfo());
                             setShowDeleteModal(false);
@@ -6118,7 +5507,7 @@ const EnchantmentMapView = ({ stronghold }) => {
                     (drawn.length > 0 || pins.length > 0) && React.createElement('button', {
                         type:'button',
                         onClick:()=>{
-                            try{localStorage.removeItem(MAP_IMAGE_KEY);}catch{}
+
                             setMapImage(null); setZoom(1); setPan({x:0,y:0});
                             [...pins].forEach(p => removeEnchantmentPin(p.id));
                             [...drawn].forEach(d => removeDrawElement(d.id));
@@ -6209,7 +5598,7 @@ const EnchantmentsTab = ({ stronghold }) => {
     ];
 
     return React.createElement("div", null,
-        React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "✨ Wondrous Architecture"),
+        React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "✨ Verzauberungen"),
         React.createElement("p", { className: "mb-4" },
             "Verzaubere deine Festung mit permanenten magischen Effekten. Jede Verzauberung steigert einen Festungswert und muss wie ein Gebäude fertiggestellt werden. " +
             "Sicherheits-/Kampfeffekte → MV · Hilfsmittel/Magie → IV · Wirtschaft → ÖV · Sozial/Wohnen → SV. " +
@@ -6883,16 +6272,16 @@ const SummaryTotalRow = ({ label, value, isNegative = false }) => (
     )
 );
 const SUMMARY_RESOURCE_LABELS = {
-    servantQuarterSpace: "Servant Quarters",
-    barracksSpace: "Barracks Space",
-    bedroomSpace: "Bedrooms",
+    servantQuarterSpace: "Dienerquartiere",
+    barracksSpace: "Kasernenplätze",
+    bedroomSpace: "Schlafplätze",
     suiteSpace: "Suites",
-    food: "Food Supply",
-    diningHallSeat: "Dining Seats",
-    armorySpace: "Armory Space",
-    bath: "Baths",
-    storage: "Storage (lbs)",
-    stallSpace: "Stall Space"
+    food: "Nahrung",
+    diningHallSeat: "Essensplätze",
+    armorySpace: "Waffenkammer",
+    bath: "Bäder",
+    storage: "Lager (Pfund)",
+    stallSpace: "Stallplätze"
 };
 const AssetSection = ({ title, value, children }) => (
     React.createElement("div", { className: "bg-parchment/70 dark:bg-gray-700/50 p-4 rounded-lg border border-wood-light dark:border-gray-600 shadow-md" },
@@ -7236,8 +6625,8 @@ const SummaryTab = ({ stronghold }) => {
 
         const itemHtml = (item) => {
             const nameStr = item.customName
-                ? `<span class="item-custom">${item.customName}</span> <span class="item-detail">(${item.name})</span>`
-                : `<span class="item-name">${item.name}</span>`;
+                ? `<span class="item-custom">${escapeStrongholdHtml(item.customName)}</span> <span class="item-detail">(${escapeStrongholdHtml(item.name)})</span>`
+                : `<span class="item-name">${escapeStrongholdHtml(item.name)}</span>`;
             const detailStr = item.area
                 ? `${item.area} sq ft · ${item.totalCost.toFixed(0)} GP`
                 : `${item.length}×${item.height}×${item.thickness} ft · ${item.totalCost.toFixed(0)} GP`;
@@ -7255,10 +6644,10 @@ const SummaryTab = ({ stronghold }) => {
         // Staff list
         const staffRows = staff.length > 0
             ? staff.map(s => {
-                const nameStr = s.customRole ? `${s.customRole} (${s.hirelingType})` : s.hirelingType;
+                const nameStr = s.customRole ? `${escapeStrongholdHtml(s.customRole)} (${escapeStrongholdHtml(s.hirelingType)})` : escapeStrongholdHtml(s.hirelingType);
                 const costStr = s.isVolunteer ? 'Freiwillig·1.40 GP/W' : `${s.totalCost.toFixed(2)} GP/W`;
                 const assignedTo = s.assignedJobId
-                    ? (() => { for (const c of components) { const j = c.jobSlots?.find(j=>j.id===s.assignedJobId); if(j) return ` → ${c.customName||c.name}`; } return ''; })()
+                    ? (() => { for (const c of components) { const j = c.jobSlots?.find(j=>j.id===s.assignedJobId); if(j) return ` → ${escapeStrongholdHtml(c.customName||c.name)}`; } return ''; })()
                     : '';
                 return `<div class="print-item"><span class="item-name">${nameStr}</span> ×${s.quantity}${s.isMount?'🐎':''}<br><span class="item-detail">${costStr}${assignedTo}</span></div>`;
             }).join('')
@@ -7270,8 +6659,8 @@ const SummaryTab = ({ stronghold }) => {
                 const days = Math.ceil((item.baseCost/10000)*14 * (1-item.rushPercent/100));
                 const status = item.constructionStatus === 'in_progress' ? '🔨 Im Bau' : '⏳ Ausstehend';
                 const nameStr = item.customName
-                    ? `${item.customName} <span style="color:#999">(${item.name})</span>`
-                    : item.name;
+                    ? `${escapeStrongholdHtml(item.customName)} <span style="color:#999">(${escapeStrongholdHtml(item.name)})</span>`
+                    : escapeStrongholdHtml(item.name);
                 return `<div class="print-item"><span class="item-name">${nameStr}</span><br><span class="item-detail">${status} · ${days} Tage · ${item.totalCost.toFixed(0)} GP</span></div>`;
             }).join('')
             : '<div class="print-item"><span class="item-detail" style="color:#166534">✅ Alles fertiggestellt!</span></div>';
@@ -7284,7 +6673,7 @@ const SummaryTab = ({ stronghold }) => {
         <div class="print-header">
             <h1>⚔️ ${activeSaveName || 'Ungespeicherte Festung'}</h1>
             <div class="print-subtitle">
-                Weltzeit: ${dateStr}${worldDateLabel ? ` · "${worldDateLabel}"` : ''}
+                Weltzeit: ${dateStr}${worldDateLabel ? ` · "${escapeStrongholdHtml(worldDateLabel)}"` : ''}
                 &nbsp;·&nbsp; Simuliert bis: ${simDateStr}
                 &nbsp;·&nbsp; Gesamtwert: ${totalValue.toFixed(0)} GP
                 &nbsp;·&nbsp; Fläche: ${totalArea} sq ft
@@ -7422,9 +6811,9 @@ const SummaryTab = ({ stronghold }) => {
                 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10pt;">
                     ${(enchantments||[]).map(e => {
                         const statusStr = e.constructionStatus === 'completed' ? '✅' : e.constructionStatus === 'in_progress' ? '🔨' : '⏳';
-                        const nameStr = e.customName ? `<span style="font-style:italic">${e.customName}</span> <span style="color:#999;font-size:8.5pt">(${e.name})</span>` : e.name;
+                        const nameStr = e.customName ? `<span style="font-style:italic">${escapeStrongholdHtml(e.customName)}</span> <span style="color:#999;font-size:8.5pt">(${escapeStrongholdHtml(e.name)})</span>` : escapeStrongholdHtml(e.name);
                         const catLabel = ENCHANTMENT_CATEGORY_LABELS[e.category] || e.category;
-                        return `<div class="print-item"><span class="item-name">${statusStr} ${nameStr}</span><br><span class="item-detail">${(e.totalCost||e.price5e).toLocaleString('de-DE')} GP${e.isEmbedded ? " ⚓" : ""} · ${catLabel}</span></div>`;
+                        return `<div class="print-item"><span class="item-name">${statusStr} ${nameStr}</span><br><span class="item-detail">${(e.totalCost||e.price5e).toLocaleString('de-DE')} GP${e.isEmbedded ? " ⚓" : ""} · ${escapeStrongholdHtml(catLabel)}</span></div>`;
                     }).join('')}
                 </div>
             </div>
@@ -7432,7 +6821,7 @@ const SummaryTab = ({ stronghold }) => {
 
         <div class="print-footer">
             Erstellt mit D&D Stronghold Builder · ${dateStr}
-            ${activeSaveName ? ' · Spielstand: ' + activeSaveName : ''}
+            ${activeSaveName ? ' · Spielstand: ' + escapeStrongholdHtml(activeSaveName) : ''}
             &nbsp;·&nbsp; Gesamtbaukosten: ${grandTotal.toFixed(0)} GP
         </div>`;
 
@@ -7444,7 +6833,7 @@ const SummaryTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("div", { className: "flex items-start justify-between mb-2 flex-wrap gap-3" },
-                React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light" }, "📊 Stronghold Summary"),
+                React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light" }, "📊 Übersicht deines Bollwerks"),
                 React.createElement("button", {
                     onClick: handlePrint,
                     className: "flex items-center gap-2 bg-gradient-to-br from-wood-light to-wood-dark text-parchment-bg dark:from-gold dark:to-gold-dark dark:text-wood-dark font-bold py-2 px-5 rounded-lg border-2 border-wood-dark dark:border-gold-dark hover:from-gold-dark hover:to-gold-light hover:text-wood-dark transition-all shadow-md hover:-translate-y-0.5 transform",
@@ -7454,20 +6843,11 @@ const SummaryTab = ({ stronghold }) => {
                     React.createElement("span", null, "Als PDF / Drucken")
                 )
             ),
-            React.createElement("p", { className: "mb-6" }, "Vollständige Übersicht. GESAMTWERT = MV + IV + ÖV + SV. WÖCHENTLICHES NETTOEINKOMMEN = (IV×1% + ÖV×5%×min(1,IV/ÖV)) − (Gehälter×(1−SV/((MV+IV+ÖV)×2)) + Wartung×DienerPenalty). WARTUNG gilt nur für Gebäude und Mauern – Verzauberungen verursachen keinen Unterhalt. SCHADEN verteilt sich zu je 1/4 auf MV, IV, ÖV und SV – sinkt die Moral wenn die Festung in Trümmern liegt. REPARATUR: 1 GP aufgewandt = 1 GP Schaden beseitigt. Alle Werte beziehen sich ausschließlich auf ✅ fertiggestellte Gebäude und Mauern."),
+            React.createElement("p", { className: "mb-6" }, `Deine fertigen Anlagen bestimmen den Festungswert. Wochengewinn: besetzter IV × ${stronghold.ivRate.toFixed(1)}% + wirksamer ÖV × ${stronghold.evRate.toFixed(1)}%, begrenzt durch die Industrie. Davon werden die reduzierten Gehälter und die Wartung abgezogen. Baukosten und Festungswerte findest du unten in getrennten Spalten.`),
              React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-8" },
                 React.createElement("div", { className: "space-y-8" },
-                    React.createElement(SummarySection, { title: "Asset Values", icon: "💎" },
-                        React.createElement(SummaryRow, { label: "Militärischer Wert", value: `${militaryValue.toFixed(0)} MV` }),
-                        React.createElement(SummaryRow, { label: "Industrieller Wert", value: `${industrialValue.toFixed(0)} IV` }),
-                        React.createElement(SummaryRow, { label: "Ökonomischer Wert", value: `${economicValue.toFixed(0)} ÖV` }),
-                        React.createElement(SummaryRow, { label: "Sozialer Wert", value: `${socialValue.toFixed(0)} SV` }),
-                        React.createElement("div", { className: "flex justify-between items-baseline border-t-2 border-wood-light/50 dark:border-gold-dark/50 pt-2 mt-2 font-bold text-xl" },
-                            React.createElement("span", null, "TOTAL VALUE:"),
-                            React.createElement("span", null, totalValue.toFixed(0))
-                        )
-                    ),
-                    React.createElement(SummarySection, { title: "Resource Management", icon: "📦" },
+                    React.createElement(StrongholdValueBreakdown,{stronghold}),
+                    React.createElement(SummarySection, { title: "Unterkünfte & Versorgung", icon: "📦" },
                         Object.keys(resources).map((key) => {
                             const resource = resources[key];
                             if (!resource || (resource.capacity === 0 && resource.demand === 0 && key !== 'storage')) return null;
@@ -7475,9 +6855,9 @@ const SummaryTab = ({ stronghold }) => {
                             return React.createElement(SummaryRow, { key: key, label: SUMMARY_RESOURCE_LABELS[key], value: key === 'storage' ? `${resource.capacity}` : `${resource.demand} / ${resource.capacity}`, isNegative: isDeficit, className: isDeficit ? 'bg-red-300/50 dark:bg-red-900/40 -mx-2 px-2 rounded' : ''});
                         })
                     ),
-                    React.createElement(SummarySection, { title: "Construction Details", icon: "🏗️" },
-                        React.createElement(SummaryRow, { label: "Total Area", value: `${totalArea} sq ft` }),
-                        React.createElement(SummaryRow, { label: "Remaining Build Time", value: `${totalConstructionDays} days` })
+                    React.createElement(SummarySection, { title: "Baufortschritt", icon: "🏗️" },
+                        React.createElement(SummaryRow, { label: "Gesamte Fläche", value: `${totalArea} sq ft` }),
+                        React.createElement(SummaryRow, { label: "Verbleibende Bauzeit", value: `${totalConstructionDays} days` })
                     )
                 ),
                 React.createElement("div", { className: "space-y-8" },
@@ -7535,37 +6915,28 @@ const SummaryTab = ({ stronghold }) => {
             ),
             React.createElement("div", { className: "mt-8" },
                 React.createElement("div", { className: "bg-gradient-to-br from-gold/80 to-gold-dark/80 dark:from-gray-700 dark:to-gray-800 text-wood-dark dark:text-gold-light p-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark shadow-lg" },
-                    React.createElement("h3", { className: "text-2xl font-semibold text-center mb-4" }, "💰 Weekly Finances"),
+                    React.createElement("h3", { className: "text-2xl font-semibold text-center mb-4" }, "💰 Wöchentliche Bilanz"),
                     React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-6" },
                         React.createElement("div", { className: "bg-black/10 dark:bg-black/20 p-4 rounded" },
-                            React.createElement("h4", { className: "font-bold text-center text-lg text-green-800 dark:text-green-300 mb-2" }, "📈 Income"),
-                            React.createElement(SummaryRow, { label: "Industrial Profit", value: `+${industrialPotential.toFixed(2)} gp` }),
-                            React.createElement(SummaryRow, { label: "Economic Profit", value: `+${economicPotential.toFixed(2)} gp` }),
-                            React.createElement(SummaryTotalRow, { label: "TOTAL PROFIT", value: `+${weeklyProfit.toFixed(2)} gp`, isNegative: false })
+                            React.createElement("h4", { className: "font-bold text-center text-lg text-green-800 dark:text-green-300 mb-2" }, "📈 Einnahmen"),
+                            React.createElement(SummaryRow, { label: "Industrieertrag", value: `+${industrialPotential.toFixed(2)} gp` }),
+                            React.createElement(SummaryRow, { label: "Wirtschaftsertrag", value: `+${economicPotential.toFixed(2)} gp` }),
+                            React.createElement(SummaryTotalRow, { label: "Einnahmen gesamt", value: `+${weeklyProfit.toFixed(2)} gp`, isNegative: false })
                         ),
                         React.createElement("div", { className: "bg-black/10 dark:bg-black/20 p-4 rounded" },
-                            React.createElement("h4", { className: "font-bold text-center text-lg text-red-800 dark:text-red-300 mb-2" }, "📉 Expenses"),
-                            React.createElement(SummaryRow, { label: "Staff Salaries", value: `-${staffTotalWeekly.toFixed(2)} gp`, isNegative: true }),
-                            React.createElement(SummaryRow, { label: "Maintenance", value: maintenanceDisplayValue, isNegative: true }),
-                            React.createElement(SummaryTotalRow, { label: "TOTAL UPKEEP", value: `-${weeklyUpkeep.toFixed(2)} gp`, isNegative: true })
+                            React.createElement("h4", { className: "font-bold text-center text-lg text-red-800 dark:text-red-300 mb-2" }, "📉 Ausgaben"),
+                            React.createElement(SummaryRow, { label: "Gehälter nach SV-Rabatt", value: `-${staffTotalWeekly.toFixed(2)} gp`, isNegative: true }),
+                            React.createElement(SummaryRow, { label: "Wartung", value: maintenanceDisplayValue, isNegative: true }),
+                            React.createElement(SummaryTotalRow, { label: "Ausgaben gesamt", value: `-${weeklyUpkeep.toFixed(2)} gp`, isNegative: true })
                         )
                     ),
                     React.createElement("div", { className: `text-center border-t-4 border-wood-dark/50 dark:border-gold-dark/50 mt-6 pt-4 font-bold text-2xl ${netWeeklyIncome >= 0 ? 'text-green-900 dark:text-green-300' : 'text-red-900 dark:text-red-300'}` },
-                        "Net Weekly Income: ",
+                        "Wochensaldo: ",
                         React.createElement("span", { className: "text-3xl ml-2" }, `${netWeeklyIncome.toFixed(2)} gp`)
                     )
                 )
             ),
-            React.createElement("div", { className: "mt-12" },
-                React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-4 text-center" }, "🏰 Anlagen der Festung"),
-                React.createElement("div", { className: "grid md:grid-cols-2 gap-6" },
-                    React.createElement(AssetSection, { title: "Militärische Gebäude", value: militaryValue }, groupedComponents.military.length > 0 ? groupedComponents.military.map(c => React.createElement(AssetItem, { key: c.id, item: c, onDelete: () => handleDelete('component', c.id), isPending: pendingDeletion?.id === c.id, onRename: renameComponent })) : React.createElement("p", { className: "text-center italic text-wood-text/70 dark:text-parchment-bg/60" }, "Keine")),
-                    React.createElement(AssetSection, { title: "Industrielle Gebäude", value: industrialValue }, groupedComponents.industrial.length > 0 ? groupedComponents.industrial.map(c => React.createElement(AssetItem, { key: c.id, item: c, onDelete: () => handleDelete('component', c.id), isPending: pendingDeletion?.id === c.id, onRename: renameComponent })) : React.createElement("p", { className: "text-center italic text-wood-text/70 dark:text-parchment-bg/60" }, "Keine")),
-                    React.createElement(AssetSection, { title: "Ökonomische Gebäude", value: economicValue }, groupedComponents.economic.length > 0 ? groupedComponents.economic.map(c => React.createElement(AssetItem, { key: c.id, item: c, onDelete: () => handleDelete('component', c.id), isPending: pendingDeletion?.id === c.id, onRename: renameComponent })) : React.createElement("p", { className: "text-center italic text-wood-text/70 dark:text-parchment-bg/60" }, "Keine")),
-                    React.createElement(AssetSection, { title: "Soziale Gebäude", value: socialValue }, groupedComponents.social.length > 0 ? groupedComponents.social.map(c => React.createElement(AssetItem, { key: c.id, item: c, onDelete: () => handleDelete('component', c.id), isPending: pendingDeletion?.id === c.id, onRename: renameComponent })) : React.createElement("p", { className: "text-center italic text-wood-text/70 dark:text-parchment-bg/60" }, "Keine")),
-                    React.createElement("div", { className: "md:col-span-2" }, React.createElement(AssetSection, { title: "Mauern & Befestigungen", value: completedWalls.reduce((acc, w) => acc + w.totalCost, 0) }, completedWalls.length > 0 ? completedWalls.map(w => React.createElement(AssetItem, { key: w.id, item: w, onDelete: () => handleDelete('wall', w.id), isPending: pendingDeletion?.id === w.id, onRename: renameWall })) : React.createElement("p", { className: "text-center italic text-wood-text/70 dark:text-parchment-bg/60" }, "Keine")))
-                )
-            ),
+            React.createElement(StrongholdAssetLedger,{stronghold}),
             React.createElement("div", { className: "mt-12 bg-gradient-to-br from-parchment to-parchment-dark dark:from-gray-800 dark:to-gray-900 p-6 rounded-lg border-2 border-wood dark:border-wood-dark shadow-lg" },
                 React.createElement("h3", { className: "text-2xl font-semibold text-center mb-4 text-wood-dark dark:text-gold-light" }, "Aktionen"),
                 React.createElement("div", { className: "flex flex-wrap justify-center items-center gap-4" },
@@ -7974,7 +7345,7 @@ const DefenseTab = ({ stronghold }) => {
         globalPriceScale,
     } = stronghold;
 
-    const handleSimulate = () => simulateNextWeek({ updateWorldDate: false, manual: true });
+    const handleSimulate = () => simulateNextWeek({ updateWorldDate: true });
     const handleRewind = () => rewindLastWeek();
 
     const socialValueForDisplay = industrialValue + economicValue;
@@ -8122,7 +7493,7 @@ const DefenseTab = ({ stronghold }) => {
                                     staff.length > 0 ? staff.map(s => (
                                         React.createElement("div", { key: s.id, className: "flex justify-between" },
                                             React.createElement("span", null, `${s.customRole || s.hirelingType} (x${s.quantity})`),
-                                            React.createElement("span", null, `CR sum: ${(HIRELING_DATA[s.hirelingKey]?.cr * s.quantity).toFixed(2)}`)
+                                            React.createElement("span", null, `CR sum: ${(numeric(s.cr) * numeric(s.quantity)).toFixed(2)}`)
                                         )
                                     )) : React.createElement("p", { className: "italic text-center" }, "Keine Garnison stationiert.")
                                 )
@@ -8135,7 +7506,7 @@ const DefenseTab = ({ stronghold }) => {
                         React.createElement("button", { 
                             onClick: handleSimulate, 
                             className: "w-full bg-gradient-to-br from-wood-light to-wood-dark text-parchment-bg dark:from-gold dark:to-gold-dark dark:text-wood-dark font-bold py-4 px-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark hover:from-gold-dark hover:to-gold-light hover:text-wood-dark dark:hover:from-gold-light dark:hover:to-gold transition-all duration-300 transform hover:-translate-y-0.5 shadow-lg text-xl"
-                        }, "Nächste Woche simulieren 🎲"),
+                        }, "Woche simulieren (+7 Tage) 🎲"),
 
                         React.createElement("button", {
                             onClick: handleRewind,
@@ -8156,7 +7527,7 @@ const DefenseTab = ({ stronghold }) => {
                 React.createElement("div", { className: "space-y-8" },
                     // MV Building List
                     React.createElement("div", null,
-                        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-4" }, "⚔️ Gebäude mit MV-Beitrag"),
+                        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-4" }, "⚔️ Beiträge zum Militärwert"),
                         React.createElement("div", { className: "bg-parchment-light/80 dark:bg-gray-800/30 p-4 rounded-lg border border-wood-light dark:border-gray-600 max-h-[600px] overflow-y-auto space-y-3 shadow-inner" },
                             militaryComponentsBreakdown.length > 0 ? (
                                 militaryComponentsBreakdown.map(item => {
@@ -8195,7 +7566,7 @@ const DefenseTab = ({ stronghold }) => {
                                     );
                                 })
                             ) : (
-                                React.createElement("p", { className: "text-center text-wood-text/70 dark:text-parchment-bg/60 italic pt-16" }, "Keine militärischen Gebäude oder Mauern fertiggestellt.")
+                                React.createElement("p", { className: "text-center text-wood-text/70 dark:text-parchment-bg/60 italic pt-16" }, "Noch keine militärischen Anlagen fertiggestellt.")
                             )
                         )
                     ),
@@ -8420,7 +7791,7 @@ const WorldDateModal = ({ onConfirm, onSkip, worldDate, worldDateLabel, lastSimD
             // Date input
             React.createElement("label", { className: "block font-semibold text-wood dark:text-gold-light mb-1" }, "📅 Welches Datum ist heute in der Spielwelt?"),
             React.createElement("input", {
-                type: "date", value: inputDate,
+                id:"world-date-input", "aria-label":"Heutiges Weltdatum", type: "date", value: inputDate,
                 onChange: e => setInputDate(e.target.value),
                 className: "w-full p-3 mb-1 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-lg"
             }),
@@ -8428,7 +7799,7 @@ const WorldDateModal = ({ onConfirm, onSkip, worldDate, worldDateLabel, lastSimD
             // Optional label
             React.createElement("label", { className: "block font-semibold text-wood dark:text-gold-light mt-4 mb-1" }, "🏷️ Bezeichnung (optional, z.B. \"Erntefest 1. Jahr\")"),
             React.createElement("input", {
-                type: "text", value: label, onChange: e => setLabel(e.target.value),
+                "aria-label":"Bezeichnung des Weltdatums", type: "text", value: label, onChange: e => setLabel(e.target.value),
                 placeholder: "Freilassen falls nicht benötigt",
                 className: "w-full p-3 mb-5 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"
             }),
@@ -8451,12 +7822,12 @@ const WorldDateModal = ({ onConfirm, onSkip, worldDate, worldDateLabel, lastSimD
             React.createElement("div", { className: "flex flex-col sm:flex-row gap-3" },
                 weeksAgo > 0
                     ? React.createElement("button", {
-                            onClick: () => onConfirm(inputDate, label, weeksAgo),
+                            disabled:!Number.isFinite(calendarDayNumber(inputDate)), onClick: () => onConfirm(inputDate, label, weeksAgo),
                             className: "flex-1 bg-gradient-to-br from-amber-500 to-amber-700 text-white font-bold py-3 px-4 rounded-lg border-2 border-amber-800 hover:from-amber-400 hover:to-amber-600 transition-all text-lg"
                         }, `⚔️ ${weeksAgo}× Simulieren & Speichern`)
                     : null,
                 React.createElement("button", {
-                        onClick: () => onConfirm(inputDate, label, 0),
+                        disabled:!Number.isFinite(calendarDayNumber(inputDate)), onClick: () => onConfirm(inputDate, label, 0),
                         className: "flex-1 bg-gradient-to-br from-wood-light to-wood-dark text-parchment-bg dark:from-gold dark:to-gold-dark dark:text-wood-dark font-bold py-3 px-4 rounded-lg border-2 border-wood-dark dark:border-gold-dark hover:from-gold-dark hover:to-gold-light hover:text-wood-dark transition-all"
                     }, weeksAgo > 0 ? "Datum speichern (nicht simulieren)" : "✅ Datum speichern"),
                 React.createElement("button", {
@@ -8471,7 +7842,7 @@ const WorldDateModal = ({ onConfirm, onSkip, worldDate, worldDateLabel, lastSimD
 // ─── WorldDateBar ─────────────────────────────────────────────────────────────
 const WorldDateBar = ({ worldDate, worldDateLabel, lastSimulationDate, onEdit }) => {
     return React.createElement("div", {
-            className: "flex items-center justify-center gap-3 py-2 px-4 bg-gradient-to-r from-wood-dark/80 via-wood/80 to-wood-dark/80 dark:from-gray-900/80 dark:via-gray-800/80 dark:to-gray-900/80 border-y-2 border-gold/50 dark:border-gold-dark/50 mb-4 -mt-4"
+            className: "world-date-bar flex items-center justify-center gap-3 py-2 px-4 bg-gradient-to-r from-wood-dark/80 via-wood/80 to-wood-dark/80 dark:from-gray-900/80 dark:via-gray-800/80 dark:to-gray-900/80 border-y-2 border-gold/50 dark:border-gold-dark/50 mb-4 -mt-4"
         },
         React.createElement("span", { className: "text-gold-light dark:text-gold-light text-xl" }, "📅"),
         React.createElement("div", { className: "text-center" },
@@ -8934,9 +8305,9 @@ const HelpModal = ({ onClose }) => {
 
 
 const App = () => {
-  const [activeTab, setActiveTab] = useState('site');
+  const [activeTab, setActiveTab] = useState('summary');
   const stronghold = useStronghold();
-  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'system');
+  const [theme, setTheme] = useState(() => {try{return localStorage.getItem('theme') || 'dark';}catch{return 'dark';}});
   const [showDateModal, setShowDateModal]   = useState(false);
   const [isSimulating, setIsSimulating]     = useState(false);
   const [showHelp, setShowHelp]             = useState(false);
@@ -8947,11 +8318,11 @@ const App = () => {
 
   // Show modal on first mount
   useEffect(() => {
-    if (!hasShownModal.current) {
+    if (stronghold.storageReady && !hasShownModal.current && !worldDate) {
         hasShownModal.current = true;
         setTimeout(() => setShowDateModal(true), 300);
     }
-  }, []);
+  }, [stronghold.storageReady,worldDate]);
 
   const handleDateConfirm = (isoDate, label, weeksToSimulate) => {
     const hadSimulationDate = !!lastSimulationDate;
@@ -8983,7 +8354,7 @@ const App = () => {
 
   const handleSetTheme = (newTheme) => {
       const root = window.document.documentElement;
-      localStorage.setItem('theme', newTheme);
+      try {localStorage.setItem('theme', newTheme);}catch{}
       setTheme(newTheme);
       if (newTheme === 'system') {
           const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -8999,7 +8370,7 @@ const App = () => {
   useEffect(() => {
     handleSetTheme(theme);
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = () => { if (localStorage.getItem('theme') === 'system') handleSetTheme('system'); };
+    const handleChange = () => { if (theme === 'system') handleSetTheme('system'); };
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
@@ -9021,7 +8392,7 @@ const App = () => {
   };
 
   return (
-    React.createElement("div", { className: "min-h-screen p-2 md:p-4 lg:p-6" },
+    React.createElement("div", { className: "app-page min-h-screen p-2 md:p-4 lg:p-6" },
       // World-Date Modal overlay
       showDateModal && React.createElement(WorldDateModal, {
           worldDate,
@@ -9041,7 +8412,7 @@ const App = () => {
           )
       ),
 
-      React.createElement("div", { className: "relative container mx-auto max-w-7xl p-2 sm:p-5 bg-parchment-bg/90 dark:bg-gray-800/95 border-8 border-wood dark:border-wood-dark rounded-2xl shadow-2xl shadow-wood-dark/30 dark:shadow-black/50" },
+      React.createElement("div", { className: "app-shell relative container mx-auto max-w-7xl p-2 sm:p-5 bg-parchment-bg/90 dark:bg-gray-800/95 border-8 border-wood dark:border-wood-dark rounded-2xl shadow-2xl shadow-wood-dark/30 dark:shadow-black/50" },
         React.createElement(ThemeToggle, { theme: theme, setTheme: handleSetTheme }),
 
         // Help button (top-left)
@@ -9055,11 +8426,13 @@ const App = () => {
         showHelp && React.createElement(HelpModal, { onClose: () => setShowHelp(false) }),
 
         React.createElement(Header, null),
+        React.createElement(StrongholdStorageBanner,{stronghold}),
+        !stronghold.storageReady && React.createElement('div',{className:'loading-screen',role:'status'},'Spielstände werden sicher geladen…'),
 
         // World Date Bar – prominent, always visible
         React.createElement(WorldDateBar, { worldDate, worldDateLabel, lastSimulationDate, onEdit: () => setShowDateModal(true) }),
 
-        React.createElement("div", { className: "text-center font-semibold text-wood-dark dark:text-gold-light bg-gold/50 dark:bg-gray-700/50 py-2 mb-4 border-b-2 border-t-2 border-wood/20 dark:border-wood-dark/50" },
+        React.createElement("div", { className: "active-save-bar text-center font-semibold text-wood-dark dark:text-gold-light bg-gold/50 dark:bg-gray-700/50 py-2 mb-4 border-b-2 border-t-2 border-wood/20 dark:border-wood-dark/50" },
           stronghold.activeSaveName ? (
             React.createElement(React.Fragment, null,
               "Aktives Bollwerk: ", React.createElement("span", { className: "font-medieval text-xl" }, stronghold.activeSaveName)
@@ -9071,12 +8444,14 @@ const App = () => {
           )
         ),
         // Global Price Scale & Rate Sliders
-        React.createElement("div", { className: "py-2 mb-2 bg-amber-50/50 dark:bg-amber-900/15 border-b-2 border-amber-300/30 dark:border-amber-700/20 px-4" },
+        React.createElement('details',{className:'rules-disclosure'},
+          React.createElement('summary',null,'Regeln & Preise',React.createElement('span',null,`Preisfaktor ×${stronghold.globalPriceScale.toFixed(2)} · IV ${stronghold.ivRate.toFixed(1)}% · ÖV ${stronghold.evRate.toFixed(1)}%`)),
+          React.createElement("div", { className: "settings-panel py-2 mb-2 bg-amber-50/50 dark:bg-amber-900/15 border-b-2 border-amber-300/30 dark:border-amber-700/20 px-4" },
             // Price scale row
             React.createElement("div", { className: "flex flex-wrap items-center justify-center gap-3 mb-1" },
                 React.createElement("span", { className: "text-sm font-semibold text-amber-800 dark:text-amber-300" }, "💰 Preise:"),
                 React.createElement("input", {
-                    type: "range", min: "0.10", max: "2.00", step: "0.05",
+                    type: "range", "aria-label":"Preisfaktor", min: "0.10", max: "2.00", step: "0.05",
                     value: stronghold.globalPriceScale,
                     onChange: e => stronghold.setGlobalPriceScale(parseFloat(e.target.value)),
                     className: "w-28 accent-amber-600"
@@ -9095,7 +8470,7 @@ const App = () => {
             React.createElement("div", { className: "flex flex-wrap items-center justify-center gap-3" },
                 React.createElement("span", { className: "text-sm font-semibold text-blue-800 dark:text-blue-300" }, "🏭 IV:"),
                 React.createElement("input", {
-                    type: "range", min: "0.5", max: "10.0", step: "0.5",
+                    type: "range", "aria-label":"Industrieertrag pro Woche in Prozent", min: "0.5", max: "10.0", step: "0.5",
                     value: stronghold.ivRate,
                     onChange: e => stronghold.setIvRate(parseFloat(e.target.value)),
                     className: "w-20 accent-blue-600"
@@ -9104,7 +8479,7 @@ const App = () => {
                 React.createElement("span", { className: "text-amber-400 dark:text-amber-600 mx-1" }, "·"),
                 React.createElement("span", { className: "text-sm font-semibold text-green-800 dark:text-green-300" }, "💰 ÖV:"),
                 React.createElement("input", {
-                    type: "range", min: "1.0", max: "20.0", step: "0.5",
+                    type: "range", "aria-label":"Wirtschaftsertrag pro Woche in Prozent", min: "1.0", max: "20.0", step: "0.5",
                     value: stronghold.evRate,
                     onChange: e => stronghold.setEvRate(parseFloat(e.target.value)),
                     className: "w-20 accent-green-600"
@@ -9115,20 +8490,38 @@ const App = () => {
                     className: `text-xs px-2 py-1 rounded border transition-all ${stronghold.ivRate === 2.0 && stronghold.evRate === 10.0 ? 'bg-gray-400 text-white border-gray-500 font-bold' : 'bg-white/60 dark:bg-gray-700/60 border-gray-400/50 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`
                 }, "↺ Standard"),
                 React.createElement("span", { className: "text-xs text-amber-700/60 dark:text-amber-400/40 italic" },
-                    "Gilt für neue Käufe & Simulation"
+                    "Preisfaktor: neue Baupreise und alle Festungswerte · Raten: Wochenabrechnung"
                 )
             )
-        ),
+        )),
+        React.createElement(StrongholdOverview,{stronghold,onNavigate:setActiveTab}),
         React.createElement(Tabs, { activeTab: activeTab, setActiveTab: setActiveTab }),
-        React.createElement("main", { className: "bg-parchment-bg/95 dark:bg-gray-900/50 border-x-3 border-b-3 border-wood dark:border-wood-dark rounded-b-lg p-4 sm:p-8 min-h-[500px] overflow-hidden" },
+        React.createElement("main", { id:"app-main", className: "bg-parchment-bg/95 dark:bg-gray-900/50 border-x-3 border-b-3 border-wood dark:border-wood-dark rounded-b-lg p-4 sm:p-8 min-h-[500px] overflow-hidden" },
           React.createElement("div", { key: activeTab, className: "tab-content-animation" },
             renderTabContent()
           )
-        )
+        ),
+        React.createElement('footer',{className:'app-footer'},React.createElement('span',null,'Stronghold Builder 2.0 · Spielstände bleiben lokal auf diesem Gerät'),React.createElement('a',{href:'https://github.com/Shirako1988/Stonghold-Builder-5e-2014',target:'_blank',rel:'noopener noreferrer'},'Projekt & Quellcode'))
       )
     )
   );
 };
+
+class StrongholdErrorBoundary extends React.Component {
+    constructor(props){super(props);this.state={error:null};}
+    static getDerivedStateFromError(error){return{error};}
+    render(){
+        if(!this.state.error)return this.props.children;
+        return React.createElement('main',{className:'recovery-screen'},
+            React.createElement('h1',null,'Deine Spielstände bleiben erhalten'),
+            React.createElement('p',null,'Die Oberfläche konnte nicht geöffnet werden. Sichere die vorhandenen Daten, bevor du die App neu lädst.'),
+            React.createElement('button',{type:'button',onClick:async()=>{
+                try{const data=await StrongholdStorage.load();const blob=new Blob([JSON.stringify({format:'stronghold-workspace',schemaVersion:2,saves:data.saves || [],original:data.original},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='stronghold_wiederherstellung.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{alert('Bitte die vorhandene JSON-Sicherung verwenden. Die Browserdaten wurden nicht gelöscht.');}
+            }},'Spielstände als JSON retten'),
+            React.createElement('button',{type:'button',onClick:()=>window.location.reload()},'Neu laden')
+        );
+    }
+}
 
 // --- From index.tsx ---
 const rootElement = document.getElementById('root');
@@ -9139,7 +8532,7 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   React.createElement(React.StrictMode, null,
-    React.createElement(App, null)
+    React.createElement(StrongholdErrorBoundary, null,React.createElement(App, null))
   )
 );  </script>
 </body>

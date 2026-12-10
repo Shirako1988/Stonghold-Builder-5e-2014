@@ -1,0 +1,52 @@
+# D&D Stronghold Builder 2.0
+
+[App öffnen](https://shirako1988.github.io/Stonghold-Builder-5e-2014/)
+
+Verwaltung von Festungen, Bauprojekten, Personal, Wirtschaft und Verzauberungen für die bestehende 5e-2014-Kampagne. Die bisherigen Kataloge und Spielstanddaten bleiben erhalten.
+
+## Spielstände und Sicherungen
+
+- Alte JSON-Spielstände lassen sich über **Spielstand importieren** weiterverwenden. Bei gleichem Namen entsteht ein zusätzlicher Spielstand.
+- Vorhandene Browserstände werden beim ersten Start automatisch übernommen. Ihre bisherigen localStorage-Einträge werden dabei nicht verändert oder gelöscht. Die unveränderten Daten vor der Übernahme lassen sich über **Originalsicherung** herunterladen.
+- Neue Speicherung erfolgt atomar in IndexedDB. Der Status oben zeigt, ob die letzte Änderung gespeichert wurde. Bei einem Speicherfehler bleibt die App bedienbar und der aktuelle Stand kann als JSON gesichert werden.
+- **JSON-Backup** sichert den aktiven Stand, **Alle sichern** alle Spielstände. Kartenbilder, Zeichnungen, Pins, Aufträge und Rückgängig-Schritte sind enthalten. Kampagnendaten werden nicht an einen Server übertragen.
+- Die letzten **52 simulierten Wochen** lassen sich rückgängig machen. Das Ereignisprotokoll bleibt erhalten. Bestehende Historien bis zu dieser Grenze werden übernommen.
+- Gleichzeitige Änderungen aus mehreren App-Fenstern werden vor dem Überschreiben abgefangen. Im betroffenen Fenster den eigenen Stand als JSON sichern und anschließend neu laden.
+- Spielstände gehören zum Browserprofil und zur Website-Adresse. Ein Browserwechsel oder das Löschen der Website-Daten erfordert eine JSON-Sicherung zur Wiederherstellung.
+
+Der unveränderte Quellcode vor Version 2.0 liegt im [Sicherungsbranch](https://github.com/Shirako1988/Stonghold-Builder-5e-2014/tree/backup/original-vor-ueberarbeitung-2026-12-11), Commit `2d7227a8b98f692f7c4642c64fc44a5f1ef21ce8`. Persönliche Spielstände gehören nicht ins Repository.
+
+## Änderungen
+
+- Begrenzte, kompakte Rückgängig-Historie und fehlertolerante Speicherung statt überlaufender localStorage-Ablage.
+- Unabhängige Spielstandkopien; Personal bleibt bei Abriss, Zuweisung und Zusammenführung im richtigen Spielstand.
+- Baufortschritt wird zentral nach Datum berechnet. Beim Nachholen mehrerer Wochen zählt jede Anlage erst ab ihrem tatsächlichen Fertigstellungstermin.
+- Gemeinsame Berechnung für Vorschau und Wochenbuchung, einschließlich Tavernenbesetzung und Kapellenlimit.
+- Importprüfung vor der Übernahme; ungültige Dateien verändern vorhandene Spielstände nicht.
+- Diskreter W100 von 1 bis 100, kalenderbasierte Wochen ohne Sommerzeitfehler und neu geplante Folgeaufträge nach Abbruch.
+- Sichere Textausgabe beim Drucken; Kartenbilder sind pro Spielstand gespeichert und Teil des Exports.
+- Besser lesbare helle und dunkle Oberfläche, vier sichtbare Festungswerte, ausdrückliche Mauerbeiträge und getrennte Spalten für Baupreis und Basiswert.
+
+Mauern waren bereits im Militärwert enthalten. Die neue Übersicht macht die Rechnung sichtbar: Gebäude + Mauern + militärische Verzauberungen, danach Schaden und Wertmodifikatoren.
+
+## Entwicklung und Tests
+
+Benötigt Node.js 20 oder neuer. Die veröffentlichte App läuft ohne Buildschritt als statische Website. React und CSS werden lokal mitgeliefert; es gibt keine CDN-Abhängigkeit im normalen Betrieb.
+
+```sh
+npm ci
+npm run build
+npm test
+python -m http.server 8770 --bind 127.0.0.1
+```
+
+Anschließend `http://127.0.0.1:8770/` öffnen. `npm run build` erzeugt `styles.css`, kopiert die gepinnten React-Bibliotheken und prüft die Syntax der Inline-Skripte.
+
+Die Tests verwenden synthetische Spielstände und fake-indexeddb. Sie prüfen 42 Fälle, darunter Berechnungen, Migration, Export/Import, Historie, Speicherfehler, parallele Fenster, Kopiersicherheit, Bauzeiten und Kalendergrenzen. Ein lokales Kampagnenbackup kann zusätzlich über `STRONGHOLD_BACKUP_PATH` eingebunden werden; es wird nicht veröffentlicht. Der optionale Referenzstand muss die im Regressionstest dokumentierten Vergleichswerte enthalten.
+
+```powershell
+$env:STRONGHOLD_BACKUP_PATH='D:/Pfad/zum/Referenzbackup.json'
+npm test
+```
+
+Die Tests ergänzen die manuelle Prüfung im internen Browser. Mobilgeräte und andere Browser benötigen eigene Geräteprüfungen.
