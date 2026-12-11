@@ -210,7 +210,7 @@
       color: inherit;
     }
   </style>
-  <link rel="stylesheet" href="./styles.css?v=2" />
+  <link rel="stylesheet" href="./styles.css?v=2.1" />
   <script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')!=='light');}catch{document.documentElement.classList.add('dark');}</script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
 </head>
@@ -225,7 +225,7 @@
 
   <script src="./stronghold-core.js?v=2"></script>
   <script src="./stronghold-storage.js?v=2"></script>
-  <script src="./stronghold-ui.js?v=2"></script>
+  <script src="./stronghold-ui.js?v=2.1"></script>
   <script>
     // Mache React Hooks global verfügbar (wie im Original-Script erwartet)
     const { useState, useEffect, useMemo, useCallback, useRef } = React;
@@ -2216,10 +2216,15 @@ const useStronghold = () => {
 };
 
 // --- From components/Header.tsx ---
-const Header = () => React.createElement('header',{className:'brand-header'},
+const Header = ({onHelp,theme,setTheme}) => React.createElement('header',{className:'brand-header'},
+  React.createElement('div',{className:'brand-layout'},React.createElement('div',{className:'brand-copy'},
     React.createElement('div',{className:'brand-eyebrow'},'BOLLWERK · KAMPAGNENVERWALTUNG'),
-    React.createElement('h1',null,'D&D Stronghold Builder',React.createElement('span',{className:'brand-version'},'VERSION 2.0')),
+    React.createElement('h1',null,'D&D Stronghold Builder',React.createElement('span',{className:'brand-version'},'VERSION 2.1')),
     React.createElement('p',null,'Deine Festung. Alle Werte. Klar nachvollziehbar.')
+  ),React.createElement('div',{className:'header-actions'},
+    React.createElement('button',{type:'button',className:'header-action',onClick:onHelp,'aria-label':'Handbuch öffnen'},React.createElement('span',{'aria-hidden':true},'📖'),'Handbuch'),
+    React.createElement(ThemeToggle,{theme,setTheme})
+  ))
 );
 
 // --- From components/Tabs.tsx ---
@@ -2904,7 +2909,6 @@ const AddedComponentsList = ({ stronghold }) => {
     const renderItem = (c) => {
         const isPending = pendingDelete === c.id;
         const canSwitch = isKitchenLike(c.name);
-        const isSocial = c.classification === 'social';
         return React.createElement("div", { key: c.id, className: "flex items-start justify-between gap-3 p-3 rounded-lg border-2 border-gold/40 dark:border-gray-600 bg-parchment-light/60 dark:bg-gray-700/40" },
             React.createElement("div", { className: "flex-1 min-w-0" },
                 React.createElement("div", { className: "flex items-center gap-2" },
@@ -2930,17 +2934,7 @@ const AddedComponentsList = ({ stronghold }) => {
                         c.constructionStatus === 'completed' ? '✅ Fertig' : c.constructionStatus === 'in_progress' ? '🔨 Im Bau' : '⏳ Ausstehend'
                     )
                 ),
-                canSwitch && React.createElement("div", { className: "mt-2 flex items-center gap-2" },
-                    React.createElement("span", { className: `text-xs font-semibold ${!isSocial ? 'text-blue-700 dark:text-blue-400' : 'text-wood-text/40 dark:text-parchment-bg/30'}` }, "🏭 Industriell"),
-                    React.createElement("button", {
-                        type: "button",
-                        onClick: () => updateComponentClassification(c.id, isSocial ? 'industrial' : 'social'),
-                        className: `relative w-10 h-5 rounded-full transition-colors duration-200 ${isSocial ? 'bg-purple-500' : 'bg-blue-500'}`
-                    },
-                        React.createElement("span", { className: `absolute top-0.5 ${isSocial ? 'right-0.5' : 'left-0.5'} w-4 h-4 rounded-full bg-white shadow transition-all duration-200` })
-                    ),
-                    React.createElement("span", { className: `text-xs font-semibold ${isSocial ? 'text-purple-700 dark:text-purple-400' : 'text-wood-text/40 dark:text-parchment-bg/30'}` }, "👥 Sozial")
-                )
+                canSwitch && React.createElement(StrongholdKitchenMode,{component:c,onChange:updateComponentClassification})
             ),
             React.createElement("button", {
                 onClick: () => isPending ? removeComponent(c.id) : setPendingDelete(c.id),
@@ -3970,12 +3964,9 @@ const StaffTab = ({ stronghold }) => {
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "👥 Personal & Versorgung"),
             React.createElement("p", { className: "mb-6" }, "Stelle Personal ein und weise Fachkräfte (Skilled Hirelings, ⭐ blau) per Drag & Drop Jobs zu. RESSOURCEN skalieren proportional mit besetzten Jobs (z.B. 1/2 Köche = 50% Nahrung). UNTERKUNFT: Ungelernte → Dienerquartiere, Skilled → Schlafzimmer, CR ≤½ → Kaserne, CR 1–2 → Schlafzimmer, CR ≥3 → Suite. Freiwillige kosten 1,4 GP/Woche, brauchen Nahrung & irgendeinen Schlafplatz, aber KEINE Essensplätze oder Waffenkammer. Wöchentliche Gehälter werden durch den Sozialen Wert reduziert: Ersparnis = Gehälter × min(100%, SV / ((MV+IV+EV)×2))."),
+            React.createElement(StrongholdHousingOverview,{stronghold}),
             React.createElement("div", { className: "bg-wood/10 dark:bg-gray-700/30 p-6 rounded-lg border-2 border-wood-light dark:border-gray-600 space-y-2 mb-8" },
-                React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-2 text-center" }, "🛏️ Unterkünfte & Versorgung"),
-                React.createElement(ResourceRow, { label: "Dienerquartiere", resourceKey: "servantQuarterSpace" }),
-                React.createElement(ResourceRow, { label: "Kasernen", resourceKey: "barracksSpace" }),
-                React.createElement(ResourceRow, { label: "Schlafzimmer", resourceKey: "bedroomSpace" }),
-                React.createElement(ResourceRow, { label: "Suiten", resourceKey: "suiteSpace" }),
+                React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-2 text-center" }, "Versorgung & Wartung"),
                 React.createElement(ResourceRow, { label: "Stall Space (für Mounts)", resourceKey: "stallSpace" }),
                 React.createElement(ResourceRow, { label: "Nahrung", resourceKey: "food" }),
                 React.createElement(ResourceRow, { label: "Essensplätze", resourceKey: "diningHallSeat" }),
@@ -6852,6 +6843,8 @@ const SummaryTab = ({ stronghold }) => {
                             const resource = resources[key];
                             if (!resource || (resource.capacity === 0 && resource.demand === 0 && key !== 'storage')) return null;
                             const isDeficit = resource.demand > resource.capacity;
+                            const housing=getStrongholdHousing(stronghold).items.find(item=>item.key===key);
+                            if(housing)return React.createElement('div',{key,className:'housing-summary-row'},React.createElement(SummaryRow,{label:SUMMARY_RESOURCE_LABELS[key],value:`${resource.demand} / ${resource.capacity}`,isNegative:isDeficit}),React.createElement('p',null,`${housing.fixed} fest · ${housing.volunteers} freiwillig · ${housing.free} sofort frei`));
                             return React.createElement(SummaryRow, { key: key, label: SUMMARY_RESOURCE_LABELS[key], value: key === 'storage' ? `${resource.capacity}` : `${resource.demand} / ${resource.capacity}`, isNegative: isDeficit, className: isDeficit ? 'bg-red-300/50 dark:bg-red-900/40 -mx-2 px-2 rounded' : ''});
                         })
                     ),
@@ -7747,10 +7740,11 @@ const ThemeToggle = ({ theme, setTheme }) => {
     return (
         React.createElement("button", {
             onClick: cycleTheme,
-            className: "absolute top-4 right-4 sm:top-6 sm:right-6 p-2 rounded-full bg-parchment/80 dark:bg-gray-700/80 text-2xl border-2 border-wood dark:border-gold-dark hover:scale-110 transition-transform z-10",
-            title: `Switch to ${themes[(themes.findIndex(t => t.name === theme) + 1) % themes.length].name} mode`
+            type:'button',className:'header-action theme-action',
+            'aria-label':`Design wechseln, aktuell: ${{light:'Hell',dark:'Dunkel',system:'System'}[currentTheme.name]}`,
+            title:'Zwischen hellem, dunklem und System-Design wechseln'
         },
-            currentTheme.icon
+            React.createElement('span',{'aria-hidden':true},currentTheme.icon), 'Design'
         )
     );
 };
@@ -8413,19 +8407,10 @@ const App = () => {
       ),
 
       React.createElement("div", { className: "app-shell relative container mx-auto max-w-7xl p-2 sm:p-5 bg-parchment-bg/90 dark:bg-gray-800/95 border-8 border-wood dark:border-wood-dark rounded-2xl shadow-2xl shadow-wood-dark/30 dark:shadow-black/50" },
-        React.createElement(ThemeToggle, { theme: theme, setTheme: handleSetTheme }),
-
-        // Help button (top-left)
-        React.createElement("button", {
-            onClick: () => setShowHelp(true),
-            className: "absolute top-4 left-4 sm:top-6 sm:left-6 p-2 rounded-full bg-parchment/80 dark:bg-gray-700/80 text-2xl border-2 border-wood dark:border-gold-dark hover:scale-110 transition-transform z-10",
-            title: "Handbuch öffnen"
-        }, "📖"),
-
         // Help Modal
         showHelp && React.createElement(HelpModal, { onClose: () => setShowHelp(false) }),
 
-        React.createElement(Header, null),
+        React.createElement(Header, {onHelp:()=>setShowHelp(true),theme,setTheme:handleSetTheme}),
         React.createElement(StrongholdStorageBanner,{stronghold}),
         !stronghold.storageReady && React.createElement('div',{className:'loading-screen',role:'status'},'Spielstände werden sicher geladen…'),
 
@@ -8501,7 +8486,7 @@ const App = () => {
             renderTabContent()
           )
         ),
-        React.createElement('footer',{className:'app-footer'},React.createElement('span',null,'Stronghold Builder 2.0 · Spielstände bleiben lokal auf diesem Gerät'),React.createElement('a',{href:'https://github.com/Shirako1988/Stonghold-Builder-5e-2014',target:'_blank',rel:'noopener noreferrer'},'Projekt & Quellcode'))
+        React.createElement('footer',{className:'app-footer'},React.createElement('span',null,'Stronghold Builder 2.1 · Spielstände bleiben lokal auf diesem Gerät'),React.createElement('a',{href:'https://github.com/Shirako1988/Stonghold-Builder-5e-2014',target:'_blank',rel:'noopener noreferrer'},'Projekt & Quellcode'))
       )
     )
   );

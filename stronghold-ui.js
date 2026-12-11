@@ -1,5 +1,72 @@
 /* Shared, accessible overview components. No campaign data is embedded here. */
 'use strict';
+const STRONGHOLD_HOUSING_TYPES = [
+    {key:'servantQuarterSpace',label:'Dienerquartiere',role:'Ungelernte Arbeitskräfte'},
+    {key:'barracksSpace',label:'Kasernen',role:'Truppen bis CR ½'},
+    {key:'bedroomSpace',label:'Schlafzimmer',role:'Fachkräfte und Personal mit CR 1–2'},
+    {key:'suiteSpace',label:'Suiten',role:'Personal ab CR 3'}
+];
+function getStrongholdHousing(stronghold) {
+    const items=STRONGHOLD_HOUSING_TYPES.map(type=>{
+        const resource=stronghold.resources[type.key];
+        const capacity=Math.max(0,numeric(resource.capacity));
+        const fixed=Math.max(0,numeric(resource.rigidDemand));
+        // The legacy demand includes homeless volunteers in the lowest tier.
+        // Count only people who actually fit when displaying occupied beds.
+        const volunteers=Math.min(Math.max(0,numeric(resource.demand)-fixed),Math.max(0,capacity-fixed));
+        return {...type,capacity,fixed,volunteers,free:Math.max(0,capacity-fixed-volunteers),missing:Math.max(0,fixed-capacity)};
+    });
+    const totalFree=sumBy(items,item=>item.free);
+    const totalVolunteers=sumBy(stronghold.staff.filter(member=>member.isVolunteer&&!member.isMount),member=>numeric(member.quantity));
+    return {
+        items:items.map(item=>{
+            const movable=Math.min(item.volunteers,totalFree-item.free);
+            return {...item,movable,additional:item.free+movable};
+        }),
+        capacity:sumBy(items,item=>item.capacity),fixed:sumBy(items,item=>item.fixed),
+        volunteers:totalVolunteers,free:totalFree,
+        homelessVolunteers:Math.max(0,totalVolunteers-sumBy(items,item=>item.volunteers)),
+        missingFixed:sumBy(items,item=>item.missing)
+    };
+}
+function StrongholdHousingOverview({stronghold}) {
+    const housing=getStrongholdHousing(stronghold);
+    const stat=(label,value,kind)=>React.createElement('div',{className:`housing-stat ${kind||''}`,key:label},React.createElement('strong',null,value),React.createElement('span',null,label));
+    return React.createElement('section',{className:'housing-overview','aria-label':'Schlafplätze und Belegung'},
+        React.createElement('div',{className:'section-eyebrow'},'PERSONAL UNTERBRINGEN'),
+        React.createElement('h3',null,'Schlafplätze auf einen Blick'),
+        React.createElement('p',{className:'section-intro'},'Bezahltes Personal benötigt seine passende Unterkunft. Freiwillige nutzen freie Betten und ziehen bei Bedarf automatisch in andere freie Unterkünfte um.'),
+        React.createElement('div',{className:'housing-totals'},stat('Schlafplätze gesamt',housing.capacity),stat('Festes Personal',housing.fixed,'housing-fixed'),stat('Freiwillige',housing.volunteers,'housing-volunteers'),stat('Sofort freie Betten',housing.free,'housing-free')),
+        (housing.homelessVolunteers>0||housing.missingFixed>0)&&React.createElement('div',{className:'housing-shortage',role:'status'},
+            housing.homelessVolunteers>0&&React.createElement('p',null,`${housing.homelessVolunteers} Freiwillige ohne Schlafplatz.`),
+            housing.missingFixed>0&&React.createElement('p',null,`${housing.missingFixed} passende Schlafplätze für festes Personal fehlen.`)
+        ),
+        React.createElement('div',{className:'housing-grid'},housing.items.map(item=>React.createElement('article',{key:item.key,className:'housing-card','aria-label':`Belegung: ${item.label}`},
+            React.createElement('div',{className:'housing-card-heading'},React.createElement('h4',null,item.label),React.createElement('span',null,`${item.capacity} Plätze`)),
+            React.createElement('p',{className:'housing-role'},item.role),
+            React.createElement('div',{className:'housing-stats'},stat('Fest belegt',item.fixed,'housing-fixed'),stat('Freiwillige',item.volunteers,'housing-volunteers'),stat('Sofort frei',item.free,'housing-free')),
+            React.createElement('div',{className:'housing-bar','aria-hidden':true},...[
+                ['housing-fixed',Math.min(item.fixed,item.capacity)],['housing-volunteers',item.volunteers],['housing-free',item.free]
+            ].map(([kind,count])=>React.createElement('span',{key:kind,className:kind,style:{width:`${item.capacity?count/item.capacity*100:0}%`}}))),
+            item.missing>0&&React.createElement('p',{className:'housing-shortage'},`${item.missing} feste Plätze fehlen.`),
+            React.createElement('div',{className:'housing-availability'},React.createElement('strong',null,`${item.additional} zusätzliche ${item.additional===1?'Person':'Personen'} unterbringbar`),
+                React.createElement('p',null,item.movable>0?`${item.free} direkt + ${item.movable} nach Umzug von Freiwilligen in andere freie Betten.`:item.volunteers>0&&item.free===0?'Freiwillige können derzeit nicht ausweichen: Alle anderen Betten sind belegt.':item.capacity===0?'Für diese Personengruppe gibt es noch keine Unterkunft.':'Ohne Umverteilung verfügbar.')
+            )
+        ))),
+        React.createElement('p',{className:'housing-caption'},'Die zusätzlichen Plätze gelten je Unterkunft als Alternative, nicht als Summe. Ein freies Bett kann nur einmal genutzt werden. Nahrung, Essensplätze und weitere Anforderungen prüft die Einstellung separat.')
+    );
+}
+function StrongholdKitchenMode({component,onChange}) {
+    const modes=[{value:'social',label:'Personalversorgung',detail:'Sozialwert · Nahrung für Personal',icon:'🍲'},{value:'industrial',label:'Handelsproduktion',detail:'Industriewert · Keine Personalnahrung',icon:'⚒️'}];
+    return React.createElement('div',{className:'kitchen-mode',role:'group','aria-label':`Nutzung: ${component.customName || component.name}`},
+        React.createElement('div',{className:'kitchen-mode-label'},'Nutzung der Küche'),
+        React.createElement('div',{className:'kitchen-mode-options'},modes.map(mode=>React.createElement('button',{
+            key:mode.value,type:'button','aria-pressed':component.classification===mode.value,
+            'aria-label':`${component.customName || component.name}: ${mode.label}`,
+            onClick:()=>onChange(component.id,mode.value),className:'kitchen-mode-option'
+        },React.createElement('strong',null,React.createElement('span',{'aria-hidden':true},component.classification===mode.value?'✓':mode.icon),' ',mode.label),React.createElement('span',null,mode.detail))))
+    );
+}
 function StrongholdStorageBanner({stronghold}) {
     const fileRef=React.useRef(null);
     const [newName,setNewName]=React.useState('');

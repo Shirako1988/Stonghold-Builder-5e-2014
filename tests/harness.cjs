@@ -31,6 +31,7 @@ async function makeApp(slot, quotaChars=Infinity, random=0.99, options={}) {
     for(const file of ['stronghold-core.js','stronghold-storage.js','stronghold-ui.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context);
     vm.runInContext(appSource+'\nthis.auditExports={useStronghold,SummaryTab,migrateState,INITIAL_STATE,COMPONENTS,HIRELING_DATA,WALL_COSTS,calculateConstructionTime,getConstructionTotalDays,addDaysIso,fullWeeksBetween,normalizeLastSimulationDate,ENCHANTMENT_VALUE_CATEGORY,WONDROUS_ARCHITECTURE,calculateStrongholdValues,simulateStrongholdWeek,normalizeStrongholdSlot,StrongholdStorage,calendarDayNumber,STRONGHOLD_UNDO_LIMIT,StrongholdAssetLedger};',context,{timeout:5000});
     const api=context.auditExports;
+    api.getStrongholdHousing=context.getStrongholdHousing;
     function flush(){let turns=0;while(dirty){if(++turns>40)throw new Error('Hooks did not settle');dirty=false;hookIndex=0;effects=[];current=api.useStronghold();renders++;for(const effect of effects)effect();}return current;}
     async function settle(){
         for(let i=0;i<80;i++){
