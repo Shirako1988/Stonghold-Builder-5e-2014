@@ -210,7 +210,7 @@
       color: inherit;
     }
   </style>
-  <link rel="stylesheet" href="./styles.css?v=2.3" />
+  <link rel="stylesheet" href="./styles.css?v=2.4" />
   <script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')!=='light');}catch{document.documentElement.classList.add('dark');}</script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
 </head>
@@ -223,12 +223,12 @@
   <script crossorigin src="./vendor/react.production.min.js"></script>
   <script crossorigin src="./vendor/react-dom.production.min.js"></script>
 
-  <script src="./stronghold-core.js?v=2.3"></script>
-<script src="./stronghold-production.js?v=2.3"></script>
-<script src="./stronghold-crafting-ui.js?v=2.3"></script>
-  <script src="./stronghold-storage.js?v=2.3"></script>
-  <script src="./stronghold-ui.js?v=2.3"></script>
-  <script src="./stronghold-review.js?v=2.3"></script>
+  <script src="./stronghold-core.js?v=2.4"></script>
+<script src="./stronghold-production.js?v=2.4"></script>
+<script src="./stronghold-crafting-ui.js?v=2.4"></script>
+  <script src="./stronghold-storage.js?v=2.4"></script>
+  <script src="./stronghold-ui.js?v=2.4"></script>
+  <script src="./stronghold-review.js?v=2.4"></script>
   <script>
     // Mache React Hooks global verfügbar (wie im Original-Script erwartet)
     const { useState, useEffect, useMemo, useCallback, useRef } = React;
@@ -1736,7 +1736,7 @@ const useStronghold = () => {
   
   const productionDate=strongholdWorkDate(state,[worldDate,lastSimulationDate].filter(Boolean).sort().pop());
   const financials = useMemo(()=>calculateStrongholdValues(state,productionDate),[state,productionDate]);
-  const {salaryMilitaryValue,requiredServants,currentServants,missingServants,maintenancePenaltyMultiplier,maintenanceWeekly,calculateFullValue,calculateScaledValue,enchantmentValueByCategory,baseMilitaryValue,baseIndustrialValue,baseEconomicValue,baseSocialValue,tavernBonus,totalChapelValue,priestCount,potentialPriestBonus,actualPriestBonus,damageShare,terrainMvBonus,terrainValueEffects,featureMvBonus,resourceBonusMults,customValueMults,militaryValue,industrialValue,economicValue,socialValue,formulaSV,totalValue,industrialValueForProfit,economicValueForProfit,industrialPotential,economicPotential,weeklyProfit,comparisonValue,salaryReductionPercentage,baseStaffTotalWeekly,staffTotalWeekly,weeklyUpkeep,totalMerchantGold,defenseBonus,attackChanceBonus,maxAttackRoll,baseGarrisonCR,garrisonCR,attackCR} = financials;
+  const {salaryMilitaryValue,requiredServants,currentServants,missingServants,maintenancePenaltyMultiplier,maintenanceWeekly,calculateFullValue,calculateScaledValue,enchantmentValueByCategory,baseMilitaryValue,baseIndustrialValue,baseEconomicValue,baseSocialValue,tavernBonus,totalChapelValue,priestCount,potentialPriestBonus,actualPriestBonus,damageShare,terrainMvBonus,terrainValueEffects,featureMvBonus,resourceBonusMults,customValueMults,militaryValue,industrialValue,economicValue,socialValue,formulaSV,totalValue,industrialValueForProfit,economicValueForProfit,industrialPotential,economicPotential,weeklyProfit,comparisonValue,salaryReductionPercentage,baseStaffTotalWeekly, discountableStaffTotalWeekly, volunteerTotalWeekly, mountTotalWeekly, fixedStaffTotalWeekly,staffTotalWeekly,weeklyUpkeep,totalMerchantGold,defenseBonus,attackChanceBonus,maxAttackRoll,baseGarrisonCR,garrisonCR,attackCR} = financials;
   useEffect(()=>{
       if(storageReady)setState(previous=>advanceStrongholdCrafting(previous,productionDate));
   },[state.components,state.staff,productionDate,storageReady]);
@@ -2140,7 +2140,7 @@ const useStronghold = () => {
     constructionQueue: state.constructionQueue || [],
     setMerchantGoldSpentThisWeek, depositToTreasury, withdrawFromTreasury,
     saveSlots, activeSaveName, saveCurrentSlot, saveAsNewSlot, loadSlot, deleteSlot, renameSlot, copySlot,
-    siteModifier, componentsTotal, wallsTotal, grandTotal, totalArea, baseStaffTotalWeekly, staffTotalWeekly, maintenanceWeekly, weeklyUpkeep,
+    siteModifier, componentsTotal, wallsTotal, grandTotal, totalArea, baseStaffTotalWeekly, discountableStaffTotalWeekly, volunteerTotalWeekly, mountTotalWeekly, fixedStaffTotalWeekly, staffTotalWeekly, maintenanceWeekly, weeklyUpkeep,
     totalConstructionDays, militaryValue, industrialValue, economicValue, socialValue, totalValue,
     industrialPotential, economicPotential, weeklyProfit, defenseBonus, attackChanceBonus, maxAttackRoll,
     garrisonCR, attackCR, resources, getAllPerks, totalMerchantGold, comparisonValue, salaryReductionPercentage,
@@ -2176,7 +2176,7 @@ const useStronghold = () => {
 const Header = ({onHelp,theme,setTheme}) => React.createElement('header',{className:'brand-header'},
   React.createElement('div',{className:'brand-layout'},React.createElement('div',{className:'brand-copy'},
     React.createElement('div',{className:'brand-eyebrow'},'BOLLWERK · KAMPAGNENVERWALTUNG'),
-    React.createElement('h1',null,'D&D Stronghold Builder',React.createElement('span',{className:'brand-version'},'VERSION 2.3')),
+    React.createElement('h1',null,'D&D Stronghold Builder',React.createElement('span',{className:'brand-version'},'VERSION 2.4')),
     React.createElement('p',null,'Deine Festung. Alle Werte. Klar nachvollziehbar.')
   ),React.createElement('div',{className:'header-actions'},
     React.createElement('button',{type:'button',className:'header-action',onClick:onHelp,'aria-label':'Handbuch öffnen'},React.createElement('span',{'aria-hidden':true},'📖'),'Handbuch'),
@@ -4067,7 +4067,7 @@ const SocialTab = ({ stronghold }) => {
         socialValue, 
         comparisonValue, 
         salaryReductionPercentage, 
-        baseStaffTotalWeekly, 
+        baseStaffTotalWeekly, discountableStaffTotalWeekly, volunteerTotalWeekly, mountTotalWeekly, fixedStaffTotalWeekly,
         staffTotalWeekly,
         priestCount,
         potentialPriestBonus,
@@ -4093,8 +4093,7 @@ const SocialTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🤝 Soziales & Moral"),
-            React.createElement(StrongholdTabGuide,{tab:"social",stronghold}, "Sozialer Wert (SV) = Basis-SV (alle sozialen Gebäude) + Priester-Bonus. GEHALTSREDUKTION: Ersparnis% = min(75%, SV ÷ ((MV ohne Mauern + IV + ÖV) × 4) × 100%). Bei Vergleichswert 0 gilt: SV > 0 → 75%, sonst 0%. Mauern zählen weiterhin vollständig zur Verteidigung. PRIESTER-BONUS: Jeder Priester in einer Kapelle erhöht den SV um Basis-SV × 25%. Der Gesamtbonus ist gedeckelt auf den Gesamt-Bauwert aller Kapellen. Mehr/teurere Kapellen = höheres Cap = mehr nutzbarer Priester-Bonus."),
-            React.createElement(StrongholdSalaryComparison,{stronghold}),
+            React.createElement(StrongholdTabGuide,{tab:"social",stronghold}, "Sozialer Wert (SV) = Basis-SV (alle sozialen Gebäude) + Priester-Bonus. GEHALTSREDUKTION: Ersparnis% = min(75%, SV ÷ ((MV ohne Mauern + IV + ÖV) × 4) × 100%). Bei Vergleichswert 0 gilt: SV > 0 → 75%, sonst 0%. Mauern zählen weiterhin vollständig zur Verteidigung. Der SV-Rabatt gilt nur für reguläre Gehälter. Freiwilligenpauschalen und Reittierunterhalt werden vollständig bezahlt. PRIESTER-BONUS: Jeder Priester in einer Kapelle erhöht den SV um Basis-SV × 25%. Der Gesamtbonus ist gedeckelt auf den Gesamt-Bauwert aller Kapellen. Mehr/teurere Kapellen = höheres Cap = mehr nutzbarer Priester-Bonus."),
             React.createElement('p',{className:'value-note'},'SV zählt den Wert fertiger sozialer Anlagen, ergänzt um Priester und Wertboni. Eine volle Versorgung erzeugt keinen zusätzlichen pauschalen SV-Bonus. Gebäudewert und tatsächlich verfügbare Versorgung sind unterschiedliche Größen.'),
             React.createElement("div", { className: "grid md:grid-cols-2 gap-8" },
                 React.createElement("div", { className: "space-y-6" },
@@ -4168,19 +4167,22 @@ const SocialTab = ({ stronghold }) => {
                     ),
                     // Auswirkung auf Gehälter (in left column)
                     React.createElement("div", { className: "bg-green-900/10 dark:bg-green-900/30 p-6 rounded-lg border-2 border-green-800/50 dark:border-green-500/50 shadow-lg" },
-                        React.createElement("h3", { className: "text-2xl font-semibold text-center mb-4 text-green-900 dark:text-green-200" }, "Auswirkung auf Gehälter"),
+                        React.createElement("h3", { className: "text-2xl font-semibold text-center mb-4 text-green-900 dark:text-green-200" }, "Personal und Reittierunterhalt"),
                          React.createElement("div", { className: "space-y-3 bg-black/10 dark:bg-black/20 p-4 rounded" },
                             React.createElement(InfoRowSocial, { 
-                                label: "Ursprüngliche Gehälter", 
-                                value: `${formatStrongholdNumber(baseStaffTotalWeekly,2)} GP/Woche`
+                                label: "Reguläre Gehälter vor Rabatt",
+                                value: `${formatStrongholdNumber(discountableStaffTotalWeekly,2)} GP/Woche`
                             }),
                             React.createElement(InfoRowSocial, { 
                                 label: "Einsparung", 
                                 value: `-${formatStrongholdNumber(savings,2)} GP/Woche`,
                                 className: 'text-yellow-600 dark:text-yellow-400'
                             }),
+                            React.createElement(InfoRowSocial, {label:'Reguläre Gehälter nach Rabatt',value:`${formatStrongholdNumber(discountableStaffTotalWeekly-savings,2)} GP/Woche`}),
+                            React.createElement(InfoRowSocial, {label:'Freiwilligenpauschalen · ohne Rabatt',value:`${formatStrongholdNumber(volunteerTotalWeekly,2)} GP/Woche`}),
+                            React.createElement(InfoRowSocial, {label:'Reittierunterhalt · ohne Rabatt',value:`${formatStrongholdNumber(mountTotalWeekly,2)} GP/Woche`}),
                             React.createElement("div", { className: "flex justify-between items-baseline border-t-2 border-green-800/40 dark:border-green-400/40 pt-3 mt-3 font-bold text-xl text-green-800 dark:text-green-200" },
-                                React.createElement("span", null, "Endgültige Gehälter:"),
+                                React.createElement("span", null, "Insgesamt zu zahlen:"),
                                 React.createElement("span", null, `${formatStrongholdNumber(staffTotalWeekly,2)} GP/Woche`)
                             )
                         )
@@ -6141,7 +6143,7 @@ const SummaryTab = ({ stronghold }) => {
         repairDamage, saveCurrentSlot, activeSaveName,
         staffTotalWeekly, maintenanceWeekly, industrialPotential, economicPotential, missingServants,
         defenseBonus, attackChanceBonus, maxAttackRoll, garrisonCR, attackCR,
-        totalMerchantGold, comparisonValue, salaryReductionPercentage, baseStaffTotalWeekly,
+        totalMerchantGold, comparisonValue, salaryReductionPercentage, baseStaffTotalWeekly, discountableStaffTotalWeekly, volunteerTotalWeekly, mountTotalWeekly, fixedStaffTotalWeekly,
         totalConstructionDays: constructionDaysLeft, strongholdTreasury, staff,
         grandTotal, siteModifier, resourceBonusMults, site, terrainMvBonus, featureMvBonus, customValueMults,
         worldDate, worldDateLabel, lastSimulationDate
@@ -6403,9 +6405,11 @@ const SummaryTab = ({ stronghold }) => {
                     </div>
                     <div>
                         <div style="font-weight:bold;color:#b91c1c;margin-bottom:4pt;font-size:9pt;">📉 Ausgaben</div>
-                        ${row('Basis-Gehälter', baseStaffTotalWeekly.toFixed(2) + ' GP/W', 'red')}
-                        ${row('Gehaltsreduktion (SV)', '-' + salaryReductionPercentage.toFixed(1) + '%', 'green')}
-                        ${row('Effektive Gehälter', '-' + staffTotalWeekly.toFixed(2) + ' GP/W', 'red')}
+                        ${row('Reguläre Gehälter vor Rabatt', discountableStaffTotalWeekly.toFixed(2) + ' GP/W', 'red')}
+                        ${row('SV-Rabatt auf reguläre Gehälter', '-' + salaryReductionPercentage.toFixed(1) + '%', 'green')}
+                        ${row('Freiwilligenpauschalen ohne Rabatt', volunteerTotalWeekly.toFixed(2) + ' GP/W', 'red')}
+                        ${row('Reittierunterhalt ohne Rabatt', mountTotalWeekly.toFixed(2) + ' GP/W', 'red')}
+                        ${row('Personal und Tiere gesamt', '-' + staffTotalWeekly.toFixed(2) + ' GP/W', 'red')}
                         ${row('Wartungskosten', '-' + maintenanceWeekly.toFixed(2) + ' GP/W' + (missingServants > 0 ? ' ⚠️' : ''), missingServants > 0 ? 'red' : '')}
                     </div>
                     <div>
@@ -6616,7 +6620,7 @@ const SummaryTab = ({ stronghold }) => {
                         ),
                         React.createElement("div", { className: "bg-black/10 dark:bg-black/20 p-4 rounded" },
                             React.createElement("h4", { className: "font-bold text-center text-lg text-red-800 dark:text-red-300 mb-2" }, "📉 Ausgaben"),
-                            React.createElement(SummaryRow, { label: "Gehälter nach SV-Rabatt", value: `-${formatStrongholdNumber(staffTotalWeekly,2)} GP`, isNegative: true }),
+                            React.createElement(SummaryRow, { label: "Personal und Tiere gesamt", value: `-${formatStrongholdNumber(staffTotalWeekly,2)} GP`, isNegative: true }),
                             React.createElement(SummaryRow, { label: "Wartung", value: maintenanceDisplayValue, isNegative: true }),
                             React.createElement(SummaryTotalRow, { label: "Ausgaben gesamt", value: `-${formatStrongholdNumber(weeklyUpkeep,2)} GP`, isNegative: true })
                         )
@@ -7653,7 +7657,7 @@ const HelpModal = ({ onClose }) => {
                         ),
                         React.createElement("div", { className: "p-3 bg-purple-50/60 dark:bg-purple-900/20 rounded-lg border-l-4 border-purple-500" },
                             React.createElement("p", { className: "font-bold text-purple-800 dark:text-purple-300" }, "👥 SV – Sozialer Wert (\"Wie zufrieden sind die Leute?\")"),
-                            React.createElement("p", null, "Thronsäle, Gemeinschaftsräume, Bibliotheken, Kapellen, Höfe – alles was die Moral hebt. Je höher der SV, desto weniger Gehalt verlangt dein Personal! Bei sehr hohem SV arbeiten deine Leute sogar fast umsonst, weil sie so gerne in deiner Festung leben. Denk an SV wie Parks, Kirchen und Gemeinschaftshäuser einer Stadt.")
+                            React.createElement("p", null, "Thronsäle, Gemeinschaftsräume, Bibliotheken, Kapellen, Höfe – alles was die Moral hebt. Je höher der SV, desto weniger Gehalt verlangt dein Personal! Der Rabatt beträgt höchstens 75% und gilt nur für reguläre Gehälter. Freiwilligenpauschalen und Reittierunterhalt werden vollständig bezahlt. Denk an SV wie Parks, Kirchen und Gemeinschaftshäuser einer Stadt.")
                         )
                     ),
                     React.createElement("div", { className: "mt-3 p-3 bg-amber-50/60 dark:bg-amber-900/20 rounded-lg border border-amber-400/50" },
@@ -8184,7 +8188,7 @@ const App = () => {
             renderTabContent()
           )
         ),
-        React.createElement('footer',{className:'app-footer'},React.createElement('span',null,'Stronghold Builder 2.3 · Spielstände bleiben lokal auf diesem Gerät'),React.createElement('a',{href:'https://github.com/Shirako1988/Stonghold-Builder-5e-2014',target:'_blank',rel:'noopener noreferrer'},'Projekt & Quellcode'))
+        React.createElement('footer',{className:'app-footer'},React.createElement('span',null,'Stronghold Builder 2.4 · Spielstände bleiben lokal auf diesem Gerät'),React.createElement('a',{href:'https://github.com/Shirako1988/Stonghold-Builder-5e-2014',target:'_blank',rel:'noopener noreferrer'},'Projekt & Quellcode'))
       )
     )
   );

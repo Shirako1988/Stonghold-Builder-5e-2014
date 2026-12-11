@@ -32,7 +32,6 @@ async function makeApp(slot, quotaChars=Infinity, random=0.99, options={}) {
     vm.runInContext(appSource+'\nthis.auditExports={useStronghold,SummaryTab,migrateState,INITIAL_STATE,COMPONENTS,HIRELING_DATA,WALL_COSTS,calculateConstructionTime,getConstructionTotalDays,addDaysIso,fullWeeksBetween,normalizeLastSimulationDate,ENCHANTMENT_VALUE_CATEGORY,WONDROUS_ARCHITECTURE,calculateStrongholdValues,simulateStrongholdWeek,advanceStrongholdCrafting,strongholdSlotIsInternal,strongholdCommercialEfficiency,addStrongholdCraftingOrder,toggleStrongholdCraftingLoop,removeStrongholdCraftingOrder,strongholdWorkerName,setStrongholdWorkplaceMode,reorderStrongholdCrafting,normalizeStrongholdSlot,StrongholdStorage,calendarDayNumber,STRONGHOLD_UNDO_LIMIT,StrongholdAssetLedger};',context,{timeout:5000});
     const api=context.auditExports;
     api.getStrongholdHousing=context.getStrongholdHousing;
-    api.getStrongholdSalaryScenario=context.getStrongholdSalaryScenario;
     api.calculateScaledBenefits=vm.runInContext('calculateScaledBenefits',context);
     function flush(){let turns=0;while(dirty){if(++turns>40)throw new Error('Hooks did not settle');dirty=false;hookIndex=0;effects=[];current=api.useStronghold();renders++;for(const effect of effects)effect();}return current;}
     async function settle(){

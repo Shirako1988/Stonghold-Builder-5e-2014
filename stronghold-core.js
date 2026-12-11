@@ -204,7 +204,12 @@ function calculateStrongholdValues(state, productionDate=strongholdWorkDate(stat
     const comparisonValue=(salaryMilitaryValue+industrialValue+economicValue)*4;
     const salaryReductionPercentage=comparisonValue>0?Math.max(0,Math.min(75,socialValue/comparisonValue*100)):(socialValue>0?75:0);
     const baseStaffTotalWeekly=sumBy(state.staff,s=>numeric(s.totalCost));
-    const staffTotalWeekly=baseStaffTotalWeekly*(1-salaryReductionPercentage/100);
+    const discountableStaffTotalWeekly=sumBy(state.staff.filter(s=>!s.isVolunteer&&!s.isMount),s=>numeric(s.totalCost));
+    const volunteerTotalWeekly=sumBy(state.staff.filter(s=>s.isVolunteer&&!s.isMount),s=>numeric(s.totalCost));
+    const mountTotalWeekly=sumBy(state.staff.filter(s=>s.isMount),s=>numeric(s.totalCost));
+    // Keep fractional GP while removing binary summation noise from repeated small fees.
+    const fixedStaffTotalWeekly=Math.round((volunteerTotalWeekly+mountTotalWeekly)*1e10)/1e10;
+    const staffTotalWeekly=discountableStaffTotalWeekly*(1-salaryReductionPercentage/100)+fixedStaffTotalWeekly;
     const totalArea=sumBy(state.components,c=>numeric(c.area));
     const requiredServants=Math.ceil(totalArea/2000);
     const currentServants=sumBy(state.staff.filter(s=>s.hirelingKey==='unskilled'),s=>numeric(s.quantity));
@@ -222,7 +227,7 @@ function calculateStrongholdValues(state, productionDate=strongholdWorkDate(stat
     const baseGarrisonCR=sumBy(state.staff,s=>Math.max(0,numeric(s.cr))*numeric(s.quantity));
     const garrisonCR=Math.max(0,baseGarrisonCR*(1+defenseBonus));
     const attackCR=Math.max(0.5,Math.min(30,(militaryValue+industrialValue+economicValue)/2000));
-    return {salaryMilitaryValue,calculateFullValue:full,calculateScaledValue:scaled,enchantmentValueByCategory,wallValue,militaryRoomValue,baseMilitaryValue,baseIndustrialValue,baseEconomicValue,baseSocialValue,tavernBonus,totalChapelValue,priestCount,potentialPriestBonus,actualPriestBonus,terrainMvBonus,terrainValueEffects,featureMvBonus,resourceBonusMults,customValueMults,percentages,damageShare,militaryValue,industrialValue,economicValue,socialValue,totalValue,baseScaledIV,baseScaledEV,baseScaledShopEV,industrialValueForProfit,economicValueForProfit,industrialPotential,economicPotential,weeklyProfit,comparisonValue,salaryReductionPercentage,baseStaffTotalWeekly,staffTotalWeekly,requiredServants,currentServants,missingServants,maintenancePenaltyMultiplier,maintenanceWeekly,weeklyUpkeep,totalMerchantGold,formulaSV,defenseBonus,attackChanceBonus,maxAttackRoll,baseGarrisonCR,garrisonCR,attackCR};
+    return {discountableStaffTotalWeekly,volunteerTotalWeekly,mountTotalWeekly,fixedStaffTotalWeekly,salaryMilitaryValue,calculateFullValue:full,calculateScaledValue:scaled,enchantmentValueByCategory,wallValue,militaryRoomValue,baseMilitaryValue,baseIndustrialValue,baseEconomicValue,baseSocialValue,tavernBonus,totalChapelValue,priestCount,potentialPriestBonus,actualPriestBonus,terrainMvBonus,terrainValueEffects,featureMvBonus,resourceBonusMults,customValueMults,percentages,damageShare,militaryValue,industrialValue,economicValue,socialValue,totalValue,baseScaledIV,baseScaledEV,baseScaledShopEV,industrialValueForProfit,economicValueForProfit,industrialPotential,economicPotential,weeklyProfit,comparisonValue,salaryReductionPercentage,baseStaffTotalWeekly,staffTotalWeekly,requiredServants,currentServants,missingServants,maintenancePenaltyMultiplier,maintenanceWeekly,weeklyUpkeep,totalMerchantGold,formulaSV,defenseBonus,attackChanceBonus,maxAttackRoll,baseGarrisonCR,garrisonCR,attackCR};
 }
 
 function simulateStrongholdWeek(input, simulationDate, logDate = simulationDate, random = Math.random) {

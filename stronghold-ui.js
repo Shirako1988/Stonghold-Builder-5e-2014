@@ -100,7 +100,7 @@ function StrongholdOverview({stronghold,onNavigate}) {
         {key:'mv',icon:'🛡️',label:'Militärischer Wert',value:s.militaryValue,unit:'MV',detail:`inkl. ${s.walls.filter(w=>w.constructionStatus==='completed').length} ${s.walls.filter(w=>w.constructionStatus==='completed').length===1?'Mauer':'Mauern'} · ${formatStrongholdNumber(f.wallValue)} Basis-MV`,tab:'defense'},
         {key:'iv',icon:'⚒️',label:'Industrieller Wert',value:s.industrialValue,unit:'IV',detail:`${formatStrongholdNumber(s.industrialPotential,2)} GP Ertrag / Woche`,tab:'economy'},
         {key:'ev',icon:'🪙',label:'Ökonomischer Wert',value:s.economicValue,unit:'ÖV',detail:`${formatStrongholdNumber(s.economicPotential,2)} GP Ertrag / Woche`,tab:'economy'},
-        {key:'sv',icon:'🤝',label:'Sozialer Wert',value:s.socialValue,unit:'SV',detail:`${formatStrongholdNumber(s.salaryReductionPercentage,1)}% weniger Gehalt`,tab:'social'}
+        {key:'sv',icon:'🤝',label:'Sozialer Wert',value:s.socialValue,unit:'SV',detail:`${formatStrongholdNumber(s.salaryReductionPercentage,1)}% Rabatt auf reguläre Gehälter`,tab:'social'}
     ];
     return React.createElement('section',{className:'stronghold-overview','aria-label':'Festungswerte auf einen Blick'},
         React.createElement('div',{className:'metric-grid'},cards.map(card=>React.createElement('button',{type:'button',key:card.key,className:`metric-card metric-${card.key}`,onClick:()=>onNavigate(card.tab),title:`${card.label}: Aufschlüsselung öffnen`},
@@ -133,8 +133,8 @@ function StrongholdValueBreakdown({stronghold}) {
         row('Militärischer Wert nach Boni',`${formatStrongholdNumber(s.militaryValue,2)} MV`,true),
         React.createElement('div',{className:'value-explanation'},React.createElement('strong',null,'Baupreis ≠ Festungswert. '),'Baukosten enthalten den damaligen Preisfaktor, Standort und Eilzuschlag. Der Basiswert nutzt den aktuellen Preisfaktor; die Wertboni kommen anschließend hinzu.'),
         React.createElement('details',{className:'salary-explanation'},React.createElement('summary',null,'So beeinflussen diese Werte eure Gehälter'),
-            React.createElement('p',null,`Vergleichswert = 4 × (MV ohne Mauern + IV + ÖV) = ${formatStrongholdNumber(s.comparisonValue,2)}. Euer SV von ${formatStrongholdNumber(s.socialValue,2)} senkt die Gehälter um ${formatStrongholdNumber(s.salaryReductionPercentage,2)}% (höchstens 75%).`),
-            React.createElement('p',null,`Gehälter vor Rabatt: ${formatStrongholdNumber(s.baseStaffTotalWeekly,2)} GP · danach: ${formatStrongholdNumber(s.staffTotalWeekly,2)} GP pro Woche.`)
+            React.createElement('p',null,`Vergleichswert = 4 × (MV ohne Mauern + IV + ÖV) = ${formatStrongholdNumber(s.comparisonValue,2)}. Euer SV von ${formatStrongholdNumber(s.socialValue,2)} senkt die regulären Gehälter um ${formatStrongholdNumber(s.salaryReductionPercentage,2)}% (höchstens 75%).`),
+            React.createElement('p',null,`Reguläre Gehälter vor Rabatt: ${formatStrongholdNumber(s.discountableStaffTotalWeekly,2)} GP. Freiwilligenpauschalen und Reittierunterhalt: ${formatStrongholdNumber(s.fixedStaffTotalWeekly,2)} GP ohne Rabatt. Insgesamt: ${formatStrongholdNumber(s.staffTotalWeekly,2)} GP pro Woche.`)
         )
     );
 }
