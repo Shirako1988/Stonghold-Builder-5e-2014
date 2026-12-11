@@ -210,7 +210,7 @@
       color: inherit;
     }
   </style>
-  <link rel="stylesheet" href="./styles.css?v=2.1" />
+  <link rel="stylesheet" href="./styles.css?v=2.2" />
   <script>try{document.documentElement.classList.toggle('dark',localStorage.getItem('theme')!=='light');}catch{document.documentElement.classList.add('dark');}</script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
 </head>
@@ -225,7 +225,8 @@
 
   <script src="./stronghold-core.js?v=2"></script>
   <script src="./stronghold-storage.js?v=2"></script>
-  <script src="./stronghold-ui.js?v=2.1"></script>
+  <script src="./stronghold-ui.js?v=2.2"></script>
+  <script src="./stronghold-review.js?v=2.2"></script>
   <script>
     // Mache React Hooks global verfügbar (wie im Original-Script erwartet)
     const { useState, useEffect, useMemo, useCallback, useRef } = React;
@@ -2219,7 +2220,7 @@ const useStronghold = () => {
 const Header = ({onHelp,theme,setTheme}) => React.createElement('header',{className:'brand-header'},
   React.createElement('div',{className:'brand-layout'},React.createElement('div',{className:'brand-copy'},
     React.createElement('div',{className:'brand-eyebrow'},'BOLLWERK · KAMPAGNENVERWALTUNG'),
-    React.createElement('h1',null,'D&D Stronghold Builder',React.createElement('span',{className:'brand-version'},'VERSION 2.1')),
+    React.createElement('h1',null,'D&D Stronghold Builder',React.createElement('span',{className:'brand-version'},'VERSION 2.2')),
     React.createElement('p',null,'Deine Festung. Alle Werte. Klar nachvollziehbar.')
   ),React.createElement('div',{className:'header-actions'},
     React.createElement('button',{type:'button',className:'header-action',onClick:onHelp,'aria-label':'Handbuch öffnen'},React.createElement('span',{'aria-hidden':true},'📖'),'Handbuch'),
@@ -2252,8 +2253,7 @@ const Tabs = ({ activeTab, setActiveTab }) => (
 // --- From components/SiteTab.tsx ---
 const FormGroup = ({ label, children }) => (
     React.createElement("div", { className: "flex-1 min-w-[200px] mb-4" },
-        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, label),
-        children
+        React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, React.createElement("span",{className:"form-caption"},label),React.cloneElement(children,{"aria-label":label}))
     )
 );
 const SiteTab = ({ stronghold }) => {
@@ -2392,7 +2392,7 @@ const SiteTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🏰 Standort wählen"),
-            React.createElement("p", { className: "mb-6" }, "Wähle den Standort für deine Festung. Der Standort-Modifikator erhöht oder senkt die Baukosten ALLER Räume und Mauern (Klima + Siedlung + Merkmale werden addiert). Beispiel: +10% Modifikator auf einen Raum für 1.000 GP kostet dann 1.100 GP. Der Modifikator beeinflusst ausschließlich die Baukosten, nicht den späteren Wert oder Unterhalt."),
+            React.createElement(StrongholdTabGuide,{tab:"site",stronghold}, "Wähle den Standort für deine Festung. Der Standort-Modifikator erhöht oder senkt die Baukosten ALLER Räume und Mauern (Klima + Siedlung + Merkmale werden addiert). Beispiel: +10% Modifikator auf einen Raum für 1.000 GP kostet dann 1.100 GP. Der Baukostenmodifikator beeinflusst ausschließlich die Baukosten, nicht den späteren Wert oder Unterhalt."),
             React.createElement("div", { className: "flex flex-wrap gap-6" },
                 React.createElement(FormGroup, { label: "Klima / Gelände" },
                     React.createElement("select", { name: "climate", value: site.climate, onChange: handleChange, className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light focus:border-wood dark:focus:border-gold-light focus:outline-none focus:ring-2 focus:ring-wood-light dark:focus:ring-gold-light" },
@@ -2519,7 +2519,7 @@ const SiteTab = ({ stronghold }) => {
                         return React.createElement("div", { key: f.id, className: `rounded-lg border-2 ${f.active ? 'bg-parchment-light/60 dark:bg-gray-700/60 border-gold-dark dark:border-gray-500' : 'bg-gray-200/40 dark:bg-gray-800/40 border-gray-300 dark:border-gray-700 opacity-60'}` },
                             // Header row
                             React.createElement("div", { className: "flex items-center gap-2 p-2.5" },
-                                React.createElement("input", { type: "checkbox", checked: f.active, onChange: () => handleToggleCustomFeature(f.id), className: "h-5 w-5 rounded border-gold dark:border-gray-500 flex-shrink-0" }),
+                                React.createElement("input", { "aria-label":`Standortmerkmal aktivieren: ${f.name}`, type: "checkbox", checked: f.active, onChange: () => handleToggleCustomFeature(f.id), className: "h-5 w-5 rounded border-gold dark:border-gray-500 flex-shrink-0" }),
                                 React.createElement("span", { className: "font-semibold flex-1 text-wood-dark dark:text-gold-light" }, f.name),
                                 !isEditing && renderEffectsSummary(f),
                                 React.createElement("button", {
@@ -2586,7 +2586,7 @@ const SiteTab = ({ stronghold }) => {
                     React.createElement("div", { className: "flex-1" },
                         React.createElement("label", { className: "block text-sm font-semibold mb-1 text-wood dark:text-gold-light" }, "Name"),
                         React.createElement("input", {
-                            type: "text", value: newFeatureName, onChange: e => setNewFeatureName(e.target.value),
+                            "aria-label":"Name des eigenen Standortmerkmals", type: "text", value: newFeatureName, onChange: e => setNewFeatureName(e.target.value),
                             onKeyDown: e => e.key === 'Enter' && handleAddCustomFeature(),
                             placeholder: "z.B. Goblin-Klan, Verfluchtes Land, Zwergengilde",
                             className: "w-full p-2 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
@@ -2730,15 +2730,15 @@ const CalculatedBenefitsDisplay = ({ area, benefits, componentName, calculatedBa
                     )),
                     isShop && merchantGold > 0 && (
                         React.createElement("div", { className: "border-t border-blue-600/20 dark:border-blue-400/20 pt-2 mt-2" },
-                            React.createElement("p", null, React.createElement("strong", null, "Wirtschaft:"), ` +${merchantGold.toFixed(0)} GP Händlergold/Woche`),
-                            React.createElement("p", null, React.createElement("strong", null, "Wirtschaft:"), ` Max. Gegenstandswert ${merchantGold.toFixed(0)} GP`)
+                            React.createElement("p", null, React.createElement("strong", null, "Wirtschaft:"), ` +${formatStrongholdNumber(merchantGold,0)} GP Händlergold/Woche`),
+                            React.createElement("p", null, React.createElement("strong", null, "Wirtschaft:"), ` Max. Gegenstandswert ${formatStrongholdNumber(merchantGold,0)} GP`)
                         )
                     ),
                     isTavern && (
                         React.createElement("div", { className: "border-t border-amber-400/30 pt-2 mt-2 space-y-1" },
                             React.createElement("p", null,
                                 React.createElement("strong", null, "🍺 Wert-Split:"),
-                                ` ${tavernEvContrib.toFixed(0)} GP → ÖV · ${tavernSvContrib.toFixed(0)} GP → SV`
+                                ` ${formatStrongholdNumber(tavernEvContrib,0)} GP → ÖV · ${formatStrongholdNumber(tavernSvContrib,0)} GP → SV`
                             ),
                             React.createElement("p", { className: "text-sm text-amber-700 dark:text-amber-400 pl-4" },
                                 "40% des Werts fließt in ÖV (Ertrag), 60% in SV (Moral & Gehaltsreduktion)."
@@ -2754,7 +2754,7 @@ const CalculatedBenefitsDisplay = ({ area, benefits, componentName, calculatedBa
                                         )
                                     ),
                                     React.createElement("p", { className: "text-xs text-amber-700/70 dark:text-amber-400/60 italic pl-4" },
-                                        `(${hypotheticalTavernTotal.toFixed(0)} GP Taverne ÷ ${tavernBonus.baseExcl.toFixed(0)} GP Base) × 200%`
+                                        `(${formatStrongholdNumber(hypotheticalTavernTotal,0)} GP Taverne ÷ ${formatStrongholdNumber(tavernBonus.baseExcl,0)} GP Base) × 200%`
                                     )
                                 )
                                 : React.createElement("p", { className: "text-sm text-wood-text/60 dark:text-parchment-bg/50 italic pl-4" },
@@ -2919,13 +2919,13 @@ const AddedComponentsList = ({ stronghold }) => {
                 React.createElement("div", { className: "text-xs text-wood-text/60 dark:text-parchment-bg/50 mt-1 flex flex-wrap gap-x-2 items-center" },
                     c.area > 0 ? React.createElement("span", null, `${c.length}×${c.width} ft (${c.area} sq ft)`) : React.createElement("span", null, "Einzelstück"),
                     React.createElement("span", { className: "opacity-40" }, "·"),
-                    React.createElement("span", null, `Bezahlt: ${c.totalCost.toFixed(0)} gp`),
+                    React.createElement("span", null, `Bezahlt: ${formatStrongholdNumber(c.totalCost,0)} GP`),
                     (() => {
                         const scaledValue = (c.pureCost ?? c.baseCost) * (globalPriceScale || 1.0);
                         return Math.abs(scaledValue - c.totalCost) > 1 ? React.createElement(React.Fragment, null,
                             React.createElement("span", { className: "opacity-40" }, "·"),
                             React.createElement("span", { className: "text-amber-700 dark:text-amber-400", title: "Tatsächlicher Raumwert (ohne Standortmod) – dieser Wert zählt zur Kategorie" },
-                                `Wert: ${scaledValue.toFixed(0)} gp`
+                                `Wert: ${formatStrongholdNumber(scaledValue,0)} GP`
                             )
                         ) : null;
                     })(),
@@ -2955,7 +2955,7 @@ const AddedComponentsList = ({ stronghold }) => {
         React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-3" }, `🏛️ Hinzugefügte Objekte (${components.length})`),
         React.createElement("div", { className: "flex flex-wrap gap-2 mb-3" },
             React.createElement("input", {
-                type: "text", placeholder: "🔍 Suchen...", value: search,
+                "aria-label":"Liste durchsuchen", type: "text", placeholder: "🔍 Suchen...", value: search,
                 onChange: e => setSearch(e.target.value),
                 className: "flex-1 min-w-[140px] p-2 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
             }),
@@ -3006,14 +3006,14 @@ const AddedWallsList = ({ stronghold }) => {
                             React.createElement("span", null, `${w.length}×${w.height}×${w.thickness} ft`),
                             React.createElement("span", { className: "opacity-40" }, "·"),
                             React.createElement("span", { title: "Bezahlter Baupreis (inkl. Standortmod & Rush)" },
-                                `Bezahlt: ${w.totalCost.toFixed(0)} gp`
+                                `Bezahlt: ${formatStrongholdNumber(w.totalCost,0)} GP`
                             ),
                             (() => {
                                 const scaledValue = (w.pureCost ?? w.baseCost) * (globalPriceScale || 1.0);
                                 return Math.abs(scaledValue - w.totalCost) > 1 ? React.createElement(React.Fragment, null,
                                     React.createElement("span", { className: "opacity-40" }, "·"),
                                     React.createElement("span", { className: "text-amber-700 dark:text-amber-400", title: "Tatsächlicher Mauerwert (ohne Standortmod) – dieser Wert zählt zum MV" },
-                                        `Wert: ${scaledValue.toFixed(0)} gp`
+                                        `Wert: ${formatStrongholdNumber(scaledValue,0)} GP`
                                     )
                                 ) : null;
                             })(),
@@ -3268,19 +3268,19 @@ const RoomBuilderForm = ({ stronghold }) => {
             ),
              React.createElement("div", { className: "bg-wood/10 dark:bg-gray-700/30 p-4 rounded-lg border-l-4 border-wood-light dark:border-gray-500 space-y-2" },
                 !isFixedSize && React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Fläche:"), React.createElement("span", null, `${area} sq ft`)),
-                !isFixedSize && React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis pro Quadratfuß:"), React.createElement("span", null, `${costPerSqFt.toFixed(2)} gp`)),
+                !isFixedSize && React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis pro Quadratfuß:"), React.createElement("span", null, `${formatStrongholdNumber(costPerSqFt,2)} GP`)),
                 React.createElement("div", { className: "flex justify-between" },
                     React.createElement("strong", null, isFixedSize ? "Stückpreis:" : "Basispreis:"),
                     React.createElement("span", null,
                         globalPriceScale !== 1.0 && Math.abs(originalBaseCost - calculatedBaseCost) > 1
                             ? React.createElement(React.Fragment, null,
                                 React.createElement("span", { className: "line-through text-wood-text/40 dark:text-parchment-bg/30 mr-2" }, `${originalBaseCost.toFixed(0)}`),
-                                `${calculatedBaseCost.toFixed(0)} gp (×${globalPriceScale.toFixed(2)})`
+                                `${formatStrongholdNumber(calculatedBaseCost,0)} GP (×${globalPriceScale.toFixed(2)})`
                             )
-                            : `${calculatedBaseCost.toFixed(0)} gp`
+                            : `${formatStrongholdNumber(calculatedBaseCost,0)} GP`
                     )
                 ),
-                React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis mit Standort:"), React.createElement("span", null, `${adjustedCost.toFixed(0)} gp`))
+                React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis mit Standort:"), React.createElement("span", null, `${formatStrongholdNumber(adjustedCost,0)} GP`))
             ),
             React.createElement(CalculatedBenefitsDisplay, { 
                 area: area, 
@@ -3312,7 +3312,7 @@ const RoomBuilderForm = ({ stronghold }) => {
                     )
                 ),
                  React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("span", null, "⏱️ Bauzeit:"), React.createElement("span", null, `${constructionDays} days`)),
-                React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Baupreis gesamt:"), React.createElement("span", null, `${totalCost.toFixed(0)} gp`))
+                React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Baupreis gesamt:"), React.createElement("span", null, `${formatStrongholdNumber(totalCost,0)} GP`))
             ),
             React.createElement("button", { onClick: handleAddComponent, className: "w-full sm:w-auto bg-gradient-to-br from-wood-light to-wood-dark text-parchment-bg dark:from-gold dark:to-gold-dark dark:text-wood-dark font-bold py-3 px-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark hover:from-gold-dark hover:to-gold-light hover:text-wood-dark dark:hover:from-gold-light dark:hover:to-gold transition-all duration-300 transform hover:-translate-y-0.5 shadow-md" },
                 "➕ Raum hinzufügen"
@@ -3324,7 +3324,7 @@ const RoomsTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🏠 Räume planen"),
-            React.createElement("p", { className: "mb-6" }, "Baue Räume für deine Festung. Kosten = Basis-GP/sq ft × Fläche × (1 + Standort%) × (1 + Rush%). Räume skalieren mit der Fläche: größere Räume produzieren mehr Ressourcen, benötigen aber auch mehr Fachkräfte (Deckel: Math.ceil). Fertiggestellte Räume zählen zu Militär-, Industrie-, Öko- oder Sozialwert je nach Klassifizierung. Nur fertiggestellte Räume (✅) produzieren Ressourcen und Wert."),
+            React.createElement(StrongholdTabGuide,{tab:"rooms",stronghold}, "Baue Räume für deine Festung. Kosten = Basis-GP/sq ft × Fläche × (1 + Standort%) × (1 + Rush%). Räume skalieren mit der Fläche: größere Räume produzieren mehr Ressourcen, benötigen aber auch mehr Fachkräfte (benötigte Fachkräfte werden aufgerundet). Fertiggestellte Räume zählen zu Militär-, Industrie-, Öko- oder Sozialwert je nach Klassifizierung. Nur fertiggestellte Räume (✅) produzieren Ressourcen und Wert."),
             React.createElement(RoomBuilderForm, { stronghold: stronghold }),
             React.createElement(AddedComponentsList, { stronghold: stronghold })
         )
@@ -3389,45 +3389,45 @@ const WallsTab = ({ stronghold }) => {
         React.createElement(React.Fragment, null,
             React.createElement("div", null,
                 React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🧱 Mauern planen"),
-                React.createElement("p", { className: "mb-6" }, "Baue freistehende Mauern. Kosten = Volumen (Länge × Höhe × Dicke) × GP/Kubikfuß × (1 + Rush%). Mauern zählen komplett zum Militärischen Wert (MV). Der MV verbessert den Verteidigungsbonus: je höher der MV im Verhältnis zu IV+EV, desto stärker ist deine Garnison. HP pro 5'×5' Segment = Material-HP × Dicke/5."),
+                React.createElement(StrongholdTabGuide,{tab:"walls",stronghold}, "Baue freistehende Mauern. Kosten = Volumen (Länge × Höhe × Dicke) × GP/Kubikfuß × (1 + Rush%). Mauern zählen komplett zum Militärischen Wert (MV). Der MV verbessert den Verteidigungsbonus: je höher der MV im Verhältnis zu IV+EV, desto stärker ist deine Garnison. HP pro 5'×5' Segment = Material-HP × Dicke/5."),
             
             React.createElement("div", { className: "space-y-6" },
                 React.createElement("div", { className: "grid md:grid-cols-2 lg:grid-cols-4 gap-6" },
                     React.createElement("div", null,
                         React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Material"),
-                        React.createElement("select", { value: wallType, onChange: e => setWallType(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
+                        React.createElement("select", { "aria-label":"Mauermaterial", value: wallType, onChange: e => setWallType(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                             Object.keys(WALL_COSTS).map(type => React.createElement("option", { key: type, value: type }, type.charAt(0).toUpperCase() + type.slice(1)))
                         )
                     ),
                      React.createElement("div", null,
                         React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Länge (Fuß)"),
-                        React.createElement("input", { type: "number", value: length, onChange: e => setLength(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
+                        React.createElement("input", { type: "number", "aria-label":"Länge (Fuß)", value: length, onChange: e => setLength(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
                     ),
                      React.createElement("div", null,
                         React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Höhe (Fuß)"),
-                        React.createElement("input", { type: "number", value: height, onChange: e => setHeight(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
+                        React.createElement("input", { type: "number", "aria-label":"Höhe (Fuß)", value: height, onChange: e => setHeight(Math.max(1, parseInt(e.target.value) || 1)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
                     ),
                      React.createElement("div", null,
                         React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Dicke (Fuß)"),
-                        React.createElement("input", { type: "number", step: "0.5", value: thickness, onChange: e => setThickness(Math.max(0.5, parseFloat(e.target.value) || 0.5)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
+                        React.createElement("input", { type: "number", step: "0.5", "aria-label":"Dicke (Fuß)", value: thickness, onChange: e => setThickness(Math.max(0.5, parseFloat(e.target.value) || 0.5)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light"})
                     )
                 ),
 
                  React.createElement("div", { className: "bg-wood/10 dark:bg-gray-700/30 p-4 rounded-lg border-l-4 border-wood-light dark:border-gray-500 space-y-2" },
                     React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Volumen:"), React.createElement("span", null, `${volume.toFixed(1)} cubic ft`)),
-                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis pro Kubikfuß:"), React.createElement("span", null, `${baseCostPerFt.toFixed(2)} gp`)),
-                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Basispreis gesamt:"), React.createElement("span", null, `${pureCost.toFixed(0)} gp`)),
-                    React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("strong", null, "Preis mit Standort:"), React.createElement("span", null, `${baseTotalCost.toFixed(0)} gp`))
+                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Preis pro Kubikfuß:"), React.createElement("span", null, `${formatStrongholdNumber(baseCostPerFt,2)} GP`)),
+                    React.createElement("div", { className: "flex justify-between" }, React.createElement("strong", null, "Basispreis gesamt:"), React.createElement("span", null, `${formatStrongholdNumber(pureCost,0)} GP`)),
+                    React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("strong", null, "Preis mit Standort:"), React.createElement("span", null, `${formatStrongholdNumber(baseTotalCost,0)} GP`))
                  ),
 
                  React.createElement("div", { className: "bg-green-900/10 dark:bg-green-900/30 p-4 rounded-lg border-l-4 border-green-600 dark:border-green-400 space-y-4" },
                      React.createElement("h4", { className: "text-xl font-semibold text-green-800 dark:text-green-200" }, "🏗️ Bauoptionen"),
                      React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "⚡ Beschleunigter Bau"),
-                     React.createElement("select", { value: rushPercent, onChange: e => setRushPercent(parseInt(e.target.value)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
+                     React.createElement("select", { "aria-label":"Bautempo / Eilzuschlag", value: rushPercent, onChange: e => setRushPercent(parseInt(e.target.value)), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                          [0, 10, 20, 30, 40, 50, 60, 70].map(p => React.createElement("option", { key: p, value: p }, p === 0 ? "Standard Construction (0%)" : `Rush ${p}% (+${p}% cost, -${p}% time)`))
                      ),
                      React.createElement("div", { className: "flex justify-between font-bold" }, React.createElement("span", null, "⏱️ Bauzeit:"), React.createElement("span", null, `${constructionDays} days`)),
-                     React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Baupreis gesamt:"), React.createElement("span", null, `${totalCost.toFixed(0)} gp`))
+                     React.createElement("div", { className: "flex justify-between font-bold text-lg" }, React.createElement("span", null, "💰 Baupreis gesamt:"), React.createElement("span", null, `${formatStrongholdNumber(totalCost,0)} GP`))
                  ),
 
                  React.createElement("div", { className: "bg-blue-900/10 dark:bg-blue-900/30 p-4 rounded-lg border-l-4 border-blue-600 dark:border-blue-400" },
@@ -3439,9 +3439,9 @@ const WallsTab = ({ stronghold }) => {
                      React.createElement("h4", { className: "text-xl font-semibold text-red-800 dark:text-red-200" }, "🛡️ Widerstand pro 5 × 5 Fuß Abschnitt"),
                      durability ? (
                         React.createElement("div", { className: "mt-2 grid grid-cols-3 gap-4 text-center" },
-                            React.createElement("div", null, React.createElement("div", { className: "font-bold text-lg" }, durabilityHpDisplay), React.createElement("div", null, "HP")),
-                            React.createElement("div", null, React.createElement("div", { className: "font-bold text-lg" }, durability.ac), React.createElement("div", null, "AC")),
-                            React.createElement("div", null, React.createElement("div", { className: "font-bold text-lg" }, durability.damageThreshold), React.createElement("div", null, "Threshold"))
+                            React.createElement("div", null, React.createElement("div", { className: "font-bold text-lg" }, durabilityHpDisplay), React.createElement("div", null, "Trefferpunkte")),
+                            React.createElement("div", null, React.createElement("div", { className: "font-bold text-lg" }, durability.ac), React.createElement("div", null, "Rüstungsklasse")),
+                            React.createElement("div", null, React.createElement("div", { className: "font-bold text-lg" }, durability.damageThreshold), React.createElement("div", null, "Schadensschwelle"))
                         )
                      ) : React.createElement("p", null, "Select a wall type.")
                  ),
@@ -3585,7 +3585,7 @@ const MountPurchaseForm = ({ stronghold }) => {
                     React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Reittiertyp"),
                     React.createElement("select", { value: mountKey, onChange: e => setMountKey(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                         Object.entries(MOUNT_DATA).map(([key, data]) => (
-                            React.createElement("option", { key: key, value: key }, `${data.name} (${data.size} Slot${data.size > 1 ? 's' : ''}, ${data.cost.toFixed(1)} gp/Woche)`)
+                            React.createElement("option", { key: key, value: key }, `${data.name} (${data.size} Slot${data.size > 1 ? 's' : ''}, ${formatStrongholdNumber(data.cost,1)} GP/Woche)`)
                         ))
                     )
                 ),
@@ -3601,14 +3601,7 @@ const MountPurchaseForm = ({ stronghold }) => {
 
             // Already owned toggle
             React.createElement("label", { className: "flex items-center gap-3 cursor-pointer group select-none" },
-                React.createElement("div", {
-                    onClick: () => setIsAlreadyOwned(prev => !prev),
-                    className: `relative w-12 h-6 rounded-full transition-colors duration-200 flex-shrink-0 ${isAlreadyOwned ? 'bg-green-500 dark:bg-green-600' : 'bg-gray-300 dark:bg-gray-600'}`
-                },
-                    React.createElement("div", {
-                        className: `absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${isAlreadyOwned ? 'translate-x-6' : 'translate-x-0'}`
-                    })
-                ),
+                React.createElement("input", {type:'checkbox',checked:isAlreadyOwned,onChange:event=>setIsAlreadyOwned(event.target.checked),'aria-label':'Reittier bereits besessen',className:'h-5 w-5 flex-shrink-0'}),
                 React.createElement("div", null,
                     React.createElement("div", { className: `font-semibold text-sm transition-colors ${isAlreadyOwned ? 'text-green-700 dark:text-green-400' : 'text-wood-text/70 dark:text-parchment-bg/60'}` },
                         isAlreadyOwned ? "🎁 Bereits besessen – kein Stallperk nötig" : "Bereits besessen?"
@@ -3622,7 +3615,7 @@ const MountPurchaseForm = ({ stronghold }) => {
             React.createElement("div", { className: "bg-parchment-light/50 dark:bg-gray-800/40 p-4 rounded-lg text-lg space-y-1" },
                 React.createElement("div", { className: "flex justify-between" },
                     React.createElement("span", null, "Wöchentlicher Unterhalt:"),
-                    React.createElement("span", { className: "font-bold" }, `${totalCost.toFixed(2)} gp`)
+                    React.createElement("span", { className: "font-bold" }, `${formatStrongholdNumber(totalCost,2)} GP`)
                 ),
                 React.createElement("div", { className: "flex justify-between text-sm text-wood-text/80 dark:text-parchment-bg/70" },
                     React.createElement("span", null, "Benötigte Stallplätze:"),
@@ -3809,7 +3802,7 @@ const HirelingForm = ({ stronghold }) => {
             React.createElement("div", { className: "grid md:grid-cols-2 gap-6" },
                 React.createElement("div", null,
                     React.createElement("label", { className: "block font-semibold mb-2 text-wood dark:text-gold-light text-lg" }, "Personaltyp"),
-                    React.createElement("select", { value: hirelingKey, onChange: e => setHirelingKey(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
+                    React.createElement("select", { "aria-label":"Personaltyp", value: hirelingKey, onChange: e => setHirelingKey(e.target.value), className: "w-full p-3 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light" },
                         Object.entries(HIRELING_DATA).map(([key, data]) => (
                             React.createElement("option", { key: key, value: key }, `${data.name} (${data.cost} gp/Woche)`)
                         ))
@@ -3838,7 +3831,7 @@ const HirelingForm = ({ stronghold }) => {
             React.createElement("div", { className: "bg-parchment-light/50 dark:bg-gray-800/40 p-4 rounded-lg text-lg" },
                 React.createElement("div", { className: "flex justify-between" },
                     React.createElement("span", null, "Wochenkosten dieser Auswahl:"),
-                    React.createElement("span", { className: "font-bold" }, `${totalCost.toFixed(2)} gp`)
+                    React.createElement("span", { className: "font-bold" }, `${formatStrongholdNumber(totalCost,2)} GP`)
                 )
             ),
             React.createElement("button", {
@@ -3849,7 +3842,7 @@ const HirelingForm = ({ stronghold }) => {
                         : 'bg-gradient-to-br from-wood-light to-wood-dark text-parchment-bg dark:from-gold dark:to-gold-dark dark:text-wood-dark border-wood-dark dark:border-gold-dark hover:from-gold-dark hover:to-gold-light hover:text-wood-dark dark:hover:from-gold-light dark:hover:to-gold'
                     }`
             },
-                !validationResult.isValid ? "⚠️ Add Hireling(s) – Warnung" : "➕ Add Hireling(s)"
+                !validationResult.isValid ? "⚠️ Personal einstellen – Warnung" : "➕ Personal einstellen"
             )
         )
     )
@@ -3963,11 +3956,11 @@ const StaffTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "👥 Personal & Versorgung"),
-            React.createElement("p", { className: "mb-6" }, "Stelle Personal ein und weise Fachkräfte (Skilled Hirelings, ⭐ blau) per Drag & Drop Jobs zu. RESSOURCEN skalieren proportional mit besetzten Jobs (z.B. 1/2 Köche = 50% Nahrung). UNTERKUNFT: Ungelernte → Dienerquartiere, Skilled → Schlafzimmer, CR ≤½ → Kaserne, CR 1–2 → Schlafzimmer, CR ≥3 → Suite. Freiwillige kosten 1,4 GP/Woche, brauchen Nahrung & irgendeinen Schlafplatz, aber KEINE Essensplätze oder Waffenkammer. Wöchentliche Gehälter werden durch den Sozialen Wert reduziert: Ersparnis = Gehälter × min(100%, SV / ((MV+IV+EV)×2))."),
+            React.createElement(StrongholdTabGuide,{tab:"staff",stronghold}, "Stelle Personal ein und weise Fachkräfte (Skilled Hirelings, ⭐ blau) per Drag & Drop Jobs zu. RESSOURCEN skalieren proportional mit besetzten Jobs (z.B. 1/2 Köche = 50% Nahrung). UNTERKUNFT: Ungelernte → Dienerquartiere, Skilled → Schlafzimmer, CR ≤½ → Kaserne, CR 1–2 → Schlafzimmer, CR ≥3 → Suite. Freiwillige kosten 1,4 GP/Woche, brauchen Nahrung & irgendeinen Schlafplatz, aber KEINE Essensplätze oder Waffenkammer. Wöchentliche Gehälter werden durch den Sozialen Wert reduziert: Ersparnis = Gehälter × min(100%, SV / ((MV+IV+EV)×2))."),
             React.createElement(StrongholdHousingOverview,{stronghold}),
             React.createElement("div", { className: "bg-wood/10 dark:bg-gray-700/30 p-6 rounded-lg border-2 border-wood-light dark:border-gray-600 space-y-2 mb-8" },
                 React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-2 text-center" }, "Versorgung & Wartung"),
-                React.createElement(ResourceRow, { label: "Stall Space (für Mounts)", resourceKey: "stallSpace" }),
+                React.createElement(ResourceRow, { label: "Stallplätze für Reittiere", resourceKey: "stallSpace" }),
                 React.createElement(ResourceRow, { label: "Nahrung", resourceKey: "food" }),
                 React.createElement(ResourceRow, { label: "Essensplätze", resourceKey: "diningHallSeat" }),
                 React.createElement(ResourceRow, { label: "Bäder", resourceKey: "bath" }),
@@ -4029,7 +4022,7 @@ const StaffTab = ({ stronghold }) => {
                                             `${s.customRole || s.hirelingType}${crLabel} (x${s.quantity})`
                                         ),
                                         React.createElement("div", { className: "text-sm text-wood-text/80 dark:text-parchment-bg/70" }, 
-                                            s.isVolunteer ? 'Volunteer' : `${s.totalCost.toFixed(2)} gp/week`
+                                            s.isVolunteer ? 'Volunteer' : `${formatStrongholdNumber(s.totalCost,2)} GP/week`
                                         ),
                                         isMount && React.createElement("div", { className: "text-xs text-wood-text/60 dark:text-parchment-bg/50" }, `Benötigt ${s.mountSize * s.quantity} Stallplatz`)
                                     ),
@@ -4038,7 +4031,7 @@ const StaffTab = ({ stronghold }) => {
                             )
                         }) : (
                             React.createElement("div", { className: "flex items-center justify-center h-full text-center text-wood-text/70 dark:text-parchment-bg/60 italic p-8" },
-                                "No available staff or mounts. Hire new staff/buy mounts."
+                                "Kein verfügbares Personal oder Reittier. Neue Personen kannst du oben einstellen."
                             )
                         )
                     )
@@ -4084,7 +4077,7 @@ const StaffTab = ({ stronghold }) => {
                                             React.createElement("div", { className: "flex justify-between items-center" },
                                                 React.createElement("div", null,
                                                     React.createElement("div", { className: "font-bold" }, `${assignedStaff.customRole || assignedStaff.hirelingType}${assignedCrLabel}`),
-                                                    React.createElement("div", { className: "text-xs text-wood-text/80 dark:text-parchment-bg/70" }, assignedStaff.isVolunteer ? 'Volunteer' : `${assignedStaff.totalCost.toFixed(2)} gp/week`)
+                                                    React.createElement("div", { className: "text-xs text-wood-text/80 dark:text-parchment-bg/70" }, assignedStaff.isVolunteer ? 'Volunteer' : `${formatStrongholdNumber(assignedStaff.totalCost,2)} GP/week`)
                                                 ),
                                                 React.createElement(DismissButton, { staffId: assignedStaff.id })
                                             )
@@ -4144,7 +4137,9 @@ const SocialTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🤝 Soziales & Moral"),
-            React.createElement("p", { className: "mb-6" }, "Sozialer Wert (SV) = Basis-SV (alle sozialen Gebäude) + Priester-Bonus. GEHALTSREDUKTION: Ersparnis% = min(100%, SV ÷ ((MV + IV + EV) × 2) × 100%). Bei SV = MV+IV+EV wäre die Ersparnis 50%, bei SV = 2×(MV+IV+EV) wären es 100% (kostenlose Gehälter). PRIESTER-BONUS: Jeder Priester in einer Kapelle erhöht den SV um Basis-SV × 25%. Der Gesamtbonus ist gedeckelt auf den Gesamt-Bauwert aller Kapellen. Mehr/teurere Kapellen = höheres Cap = mehr nutzbarer Priester-Bonus."),
+            React.createElement(StrongholdTabGuide,{tab:"social",stronghold}, "Sozialer Wert (SV) = Basis-SV (alle sozialen Gebäude) + Priester-Bonus. GEHALTSREDUKTION: Ersparnis% = min(100%, SV ÷ ((MV + IV + EV) × 2) × 100%). Bei SV = MV+IV+EV wäre die Ersparnis 50%, bei SV = 2×(MV+IV+EV) wären es 100% (kostenlose Gehälter). PRIESTER-BONUS: Jeder Priester in einer Kapelle erhöht den SV um Basis-SV × 25%. Der Gesamtbonus ist gedeckelt auf den Gesamt-Bauwert aller Kapellen. Mehr/teurere Kapellen = höheres Cap = mehr nutzbarer Priester-Bonus."),
+            React.createElement(StrongholdSalaryComparison,{stronghold}),
+            React.createElement('p',{className:'value-note'},'SV zählt den Wert fertiger sozialer Anlagen, ergänzt um Priester und Wertboni. Eine volle Versorgung erzeugt keinen zusätzlichen pauschalen SV-Bonus. Gebäudewert und tatsächlich verfügbare Versorgung sind unterschiedliche Größen.'),
             React.createElement("div", { className: "grid md:grid-cols-2 gap-8" },
                 React.createElement("div", { className: "space-y-6" },
                     // Gehaltsreduktion Box
@@ -4221,16 +4216,16 @@ const SocialTab = ({ stronghold }) => {
                          React.createElement("div", { className: "space-y-3 bg-black/10 dark:bg-black/20 p-4 rounded" },
                             React.createElement(InfoRowSocial, { 
                                 label: "Ursprüngliche Gehälter", 
-                                value: `${baseStaffTotalWeekly.toFixed(2)} GP/Woche`
+                                value: `${formatStrongholdNumber(baseStaffTotalWeekly,2)} GP/Woche`
                             }),
                             React.createElement(InfoRowSocial, { 
                                 label: "Einsparung", 
-                                value: `-${savings.toFixed(2)} GP/Woche`,
+                                value: `-${formatStrongholdNumber(savings,2)} GP/Woche`,
                                 className: 'text-yellow-600 dark:text-yellow-400'
                             }),
                             React.createElement("div", { className: "flex justify-between items-baseline border-t-2 border-green-800/40 dark:border-green-400/40 pt-3 mt-3 font-bold text-xl text-green-800 dark:text-green-200" },
                                 React.createElement("span", null, "Endgültige Gehälter:"),
-                                React.createElement("span", null, `${staffTotalWeekly.toFixed(2)} GP/Woche`)
+                                React.createElement("span", null, `${formatStrongholdNumber(staffTotalWeekly,2)} GP/Woche`)
                             )
                         )
                     )
@@ -4239,7 +4234,7 @@ const SocialTab = ({ stronghold }) => {
                 React.createElement("div", { className: "space-y-8" },
                     React.createElement("div", null,
                         React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-4" }, "👥 Gebäude mit SV-Beitrag"),
-                        React.createElement("div", { className: "bg-parchment-light/80 dark:bg-gray-800/30 p-4 rounded-lg border border-wood-light dark:border-gray-600 max-h-[600px] overflow-y-auto space-y-3 shadow-inner" },
+                        React.createElement("div", { className: "bg-parchment-light/80 dark:bg-gray-800/30 p-4 rounded-lg border border-wood-light dark:border-gray-600 review-long-list space-y-3 shadow-inner" },
                             socialComponentsBreakdown.length > 0 ? (
                                 socialComponentsBreakdown.map(item => {
                                     const efficiencyPercentage = item.baseValue > 0 ? (item.currentValue / item.baseValue) * 100 : 0;
@@ -4254,7 +4249,7 @@ const SocialTab = ({ stronghold }) => {
                                         React.createElement("div", null,
                                             React.createElement("div", { className: "text-sm flex justify-between text-wood-text/90 dark:text-parchment-bg/80 mb-1" },
                                                 React.createElement("span", null, "SV-Beitrag:"),
-                                                React.createElement("span", { className: "font-bold" }, `${item.currentValue.toFixed(0)} / ${item.baseValue.toFixed(0)} GP`)
+                                                React.createElement("span", { className: "font-bold" }, `${item.currentValue.toFixed(0)} / ${formatStrongholdNumber(item.baseValue,0)} GP`)
                                             ),
                                             React.createElement("div", { className: "w-full h-4 bg-parchment dark:bg-gray-800 rounded-full overflow-hidden border border-wood-light dark:border-gray-600" },
                                                 React.createElement("div", { style: { width: `${efficiencyPercentage}%` }, className: "h-full bg-gradient-to-r from-blue-400 to-blue-600 transition-all duration-300 text-right pr-2 text-white text-xs flex items-center justify-end" },
@@ -5530,6 +5525,8 @@ const EnchantmentsTab = ({ stronghold }) => {
     const [filterPhase, setFilterPhase] = useState('all');
     const [pendingDelete, setPendingDelete] = useState(null);
     const [expandedCard, setExpandedCard] = useState(null);
+    const [visibleCount,setVisibleCount]=useState(24);
+    useEffect(()=>setVisibleCount(24),[search,filterCat,filterPhase]);
 
     useEffect(() => {
         if (pendingDelete) {
@@ -5590,8 +5587,7 @@ const EnchantmentsTab = ({ stronghold }) => {
 
     return React.createElement("div", null,
         React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "✨ Verzauberungen"),
-        React.createElement("p", { className: "mb-4" },
-            "Verzaubere deine Festung mit permanenten magischen Effekten. Jede Verzauberung steigert einen Festungswert und muss wie ein Gebäude fertiggestellt werden. " +
+        React.createElement(StrongholdTabGuide,{tab:"enchantments",stronghold}, "Verzaubere deine Festung mit permanenten magischen Effekten. Jede Verzauberung steigert einen Festungswert und muss wie ein Gebäude fertiggestellt werden. " +
             "Sicherheits-/Kampfeffekte → MV · Hilfsmittel/Magie → IV · Wirtschaft → ÖV · Sozial/Wohnen → SV. " +
             "✨ Kein Unterhalt – permanente Magie ist selbsttragend und benötigt kein Personal. " +
             "Viele Verzauberungen lassen sich mehrfach hinzufügen (z.B. Guardian Statue an jedem Eingang)."
@@ -5630,12 +5626,12 @@ const EnchantmentsTab = ({ stronghold }) => {
 
             React.createElement("div", { className: "flex flex-wrap gap-3 mb-4" },
                 React.createElement("input", {
-                    type: "text", placeholder: "🔍 Suchen...", value: search,
+                    "aria-label":"Liste durchsuchen", type: "text", placeholder: "🔍 Suchen...", value: search,
                     onChange: e => setSearch(e.target.value),
                     className: "flex-1 min-w-[160px] p-2 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                 }),
                 React.createElement("select", {
-                    value: filterCat, onChange: e => setFilterCat(e.target.value),
+                    "aria-label":"Kategorie der Verzauberung", value: filterCat, onChange: e => setFilterCat(e.target.value),
                     className: "p-2 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                 },
                     React.createElement("option", { value: "all" }, "Alle Kategorien"),
@@ -5644,7 +5640,7 @@ const EnchantmentsTab = ({ stronghold }) => {
                     )
                 ),
                 React.createElement("select", {
-                    value: filterPhase, onChange: e => setFilterPhase(e.target.value),
+                    "aria-label":"Spielphase der Verzauberung", value: filterPhase, onChange: e => setFilterPhase(e.target.value),
                     className: "p-2 border-2 border-gold dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                 },
                     React.createElement("option", { value: "all" }, "Alle Phasen"),
@@ -5654,10 +5650,10 @@ const EnchantmentsTab = ({ stronghold }) => {
                 )
             ),
             React.createElement("div", { className: "text-sm text-wood-text/60 dark:text-parchment-bg/50 mb-3" },
-                `${filtered.length} von ${WONDROUS_ARCHITECTURE.length} Verzauberungen`
+                `${Math.min(visibleCount,filtered.length)} von ${filtered.length} Treffern angezeigt · ${WONDROUS_ARCHITECTURE.length} im Katalog`
             ),
             React.createElement("div", { className: "grid sm:grid-cols-2 lg:grid-cols-3 gap-3" },
-                filtered.map(enc => React.createElement(CatalogCard, {
+                filtered.slice(0,visibleCount).map(enc => React.createElement(CatalogCard, {
                     key: enc.name,
                     enc,
                     isAdded: false,
@@ -5666,7 +5662,8 @@ const EnchantmentsTab = ({ stronghold }) => {
                     onAdd: (isEmbedded) => addEnchantment(enc, isEmbedded),
                     priceScale: globalPriceScale
                 }))
-            )
+            ),
+            visibleCount<filtered.length && React.createElement('button',{type:'button',className:'review-more',onClick:()=>setVisibleCount(count=>count+24)},`Weitere ${Math.min(24,filtered.length-visibleCount)} Verzauberungen anzeigen`)
         ),
 
         // ── Map subtab ───────────────────────────────────────────────────
@@ -5711,7 +5708,7 @@ const QueueItemCard = ({ item, currentDate, onCancelClick, startConstruction, co
                             )
                             : `${nameDisplay}${item.name} ${item.itemType === 'wall' ? '(Mauer)' : item.itemType === 'enchantment' ? '(Verzauberung)' : ''}`
                     ),
-                    React.createElement("div", { className: "text-sm text-wood-text/80 dark:text-parchment-bg/70" }, `Kosten: ${totalCost.toFixed(0)} gp | Zeit: ${totalDays} Tage`)
+                    React.createElement("div", { className: "text-sm text-wood-text/80 dark:text-parchment-bg/70" }, `Kosten: ${formatStrongholdNumber(totalCost,0)} GP | Zeit: ${totalDays} Tage`)
                 ),
                 React.createElement("button", {
                     type: "button",
@@ -5742,14 +5739,14 @@ const QueueItemCard = ({ item, currentDate, onCancelClick, startConstruction, co
                         type: "button",
                         onClick: () => startConstruction(item.id, item.itemType, currentDate),
                         className: "bg-green-600 hover:bg-green-700 text-white font-bold py-1 px-3 rounded text-sm shadow-sm hover:shadow-md transition-shadow transform hover:-translate-y-px"
-                    }, "Start Construction")
+                    }, "Bau starten")
                 ),
                 item.constructionStatus === 'in_progress' && (
                     React.createElement("button", {
                         type: "button",
                         onClick: () => completeConstruction(item.id, item.itemType),
                         className: "bg-blue-600 hover:bg-blue-700 text-white font-bold py-1 px-3 rounded text-sm shadow-sm hover:shadow-md transition-shadow transform hover:-translate-y-px"
-                    }, "Mark as Completed")
+                    }, "Als fertig markieren")
                 )
             )
         )
@@ -5861,7 +5858,7 @@ const CraftingQueue = ({ stronghold }) => {
 
     if (craftingWorkers.length === 0) {
         return React.createElement("div", { className: "mt-8 p-6 bg-wood/5 dark:bg-gray-800/20 rounded-lg border-2 border-dashed border-wood-light/50 dark:border-gray-600" },
-            React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🛠️ Crafting-Aufträge"),
+            React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🛠️ Fertigungsaufträge"),
             React.createElement("p", { className: "text-wood-text/60 dark:text-parchment-bg/50 italic text-center" },
                 "Noch keine Handwerker verfügbar. Baue eine Schmiede, ein Alchemielabor, ein Magie-Labor oder eine Werkstatt und weise Fachkräfte zu."
             )
@@ -5869,7 +5866,7 @@ const CraftingQueue = ({ stronghold }) => {
     }
 
     return React.createElement("div", { className: "mt-8" },
-        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-4" }, "🛠️ Crafting-Aufträge"),
+        React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-4" }, "🛠️ Fertigungsaufträge"),
         React.createElement("p", { className: "text-sm text-wood-text/70 dark:text-parchment-bg/60 mb-4" },
             "Weise deinen Handwerkern Aufträge zu. Der DM gibt Kosten und Dauer ein – die Arbeiter erledigen den Rest während die Helden auf Abenteuer sind!"
         ),
@@ -5906,8 +5903,7 @@ const CraftingQueue = ({ stronghold }) => {
         React.createElement("div", { className: "mb-6 p-4 bg-amber-50/60 dark:bg-amber-900/20 rounded-lg border-2 border-amber-400/50 dark:border-amber-600/40" },
             React.createElement("h4", { className: "font-semibold text-amber-800 dark:text-amber-300 mb-3" }, "➕ Neuer Auftrag"),
             React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2" },
-                React.createElement("select", {
-                    value: newOrder.slotId, onChange: e => setNewOrder(p => ({ ...p, slotId: e.target.value })),
+                React.createElement(ReviewLabeledSelect, {label:"Handwerker", "aria-label":"Handwerker für neuen Auftrag", value: newOrder.slotId, onChange: e => setNewOrder(p => ({ ...p, slotId: e.target.value })),
                     className: "p-2 border-2 border-amber-400 dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                 },
                     React.createElement("option", { value: "" }, "Arbeiter wählen..."),
@@ -5919,24 +5915,20 @@ const CraftingQueue = ({ stronghold }) => {
                         )
                     )
                 ),
-                React.createElement("input", {
-                    type: "text", placeholder: "Gegenstand (z.B. Potion of Healing)",
+                React.createElement(ReviewLabeledInput, {label:"Gegenstand", "aria-label":"Gegenstand für neuen Auftrag", type: "text", placeholder: "Gegenstand (z.B. Potion of Healing)",
                     value: newOrder.itemName, onChange: e => setNewOrder(p => ({ ...p, itemName: e.target.value })),
                     className: "p-2 border-2 border-amber-400 dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                 }),
-                React.createElement("input", {
-                    type: "number", placeholder: "Kosten (GP)", min: "0",
+                React.createElement(ReviewLabeledInput, {label:"Kosten (GP)", "aria-label":"Auftragskosten in GP", type: "number", placeholder: "Kosten (GP)", min: "0",
                     value: newOrder.cost, onChange: e => setNewOrder(p => ({ ...p, cost: e.target.value })),
                     className: "p-2 border-2 border-amber-400 dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                 }),
                 React.createElement("div", { className: "flex gap-1" },
-                    React.createElement("input", {
-                        type: "number", min: "1", value: newOrder.durationDays,
+                    React.createElement(ReviewLabeledInput, {label:"Dauer", "aria-label":"Dauer des Auftrags", type: "number", min: "1", value: newOrder.durationDays,
                         onChange: e => setNewOrder(p => ({ ...p, durationDays: Math.max(1, parseInt(e.target.value) || 1) })),
                         className: "w-16 p-2 border-2 border-amber-400 dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                     }),
-                    React.createElement("select", {
-                        value: newOrder.durationUnit, onChange: e => setNewOrder(p => ({ ...p, durationUnit: e.target.value })),
+                    React.createElement(ReviewLabeledSelect, {label:"Einheit", "aria-label":"Zeiteinheit des Auftrags", value: newOrder.durationUnit, onChange: e => setNewOrder(p => ({ ...p, durationUnit: e.target.value })),
                         className: "p-2 border-2 border-amber-400 dark:border-gray-500 rounded-md bg-white/80 dark:bg-gray-700 dark:text-parchment-light text-sm"
                     },
                         React.createElement("option", { value: "days" }, "Tage"),
@@ -6110,7 +6102,7 @@ const ConstructionTab = ({ stronghold }) => {
                 React.createElement("div", { className: "flex-1 min-w-0" },
                     React.createElement("div", { className: "font-semibold text-wood dark:text-gold-light" }, nameDisplay),
                     React.createElement("div", { className: "text-sm text-wood-text/80 dark:text-parchment-bg/70" },
-                        `${(item.totalCost || item.baseCost || 0).toFixed(0)} gp · ${totalDays} Tage`
+                        `${formatStrongholdNumber((item.totalCost || item.baseCost || 0),0)} GP · ${totalDays} Tage`
                     )
                 ),
                 React.createElement("div", { className: "flex items-center gap-1" },
@@ -6156,8 +6148,7 @@ const ConstructionTab = ({ stronghold }) => {
     return (
          React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🏗️ Bauprojekte & Aufträge"),
-            React.createElement("p", { className: "text-sm text-wood-text/70 dark:text-parchment-bg/60 mb-6" },
-                "Projekte werden automatisch der Reihe nach gebaut. Das erste Projekt in der Warteschlange startet sofort. Wenn das Weltdatum das Fertigstellungsdatum überschreitet, wird es automatisch fertiggestellt und das nächste beginnt. Mit ⬆️⬇️ kannst du die Reihenfolge der Warteschlange ändern."
+            React.createElement(StrongholdTabGuide,{tab:"construction",stronghold}, "Projekte werden automatisch der Reihe nach gebaut. Das erste Projekt in der Warteschlange startet sofort. Wenn das Weltdatum das Fertigstellungsdatum überschreitet, wird es automatisch fertiggestellt und das nächste beginnt. Mit ⬆️⬇️ kannst du die Reihenfolge der Warteschlange ändern."
             ),
             React.createElement("div", { className: "mb-8 bg-wood/10 dark:bg-gray-700/30 p-4 rounded-lg border-2 border-wood-light dark:border-gray-600 flex items-center gap-4" },
                 React.createElement("span", { className: "text-3xl" }, "📅"),
@@ -6189,7 +6180,7 @@ const ConstructionTab = ({ stronghold }) => {
                                 `✅ ${item.customName || item.name}`
                             ),
                             React.createElement("div", { className: "text-xs text-green-700/80 dark:text-green-400/60" },
-                                `${(item.totalCost || item.baseCost || 0).toFixed(0)} gp · Fertiggestellt`
+                                `${formatStrongholdNumber((item.totalCost || item.baseCost || 0),0)} GP · Fertiggestellt`
                             )
                         ),
                         React.createElement("button", {
@@ -6278,7 +6269,7 @@ const AssetSection = ({ title, value, children }) => (
     React.createElement("div", { className: "bg-parchment/70 dark:bg-gray-700/50 p-4 rounded-lg border border-wood-light dark:border-gray-600 shadow-md" },
         React.createElement("div", { className: "flex justify-between items-center pb-2 mb-2 border-b border-wood-light/30 dark:border-gray-500/50" },
             React.createElement("h4", { className: "text-xl font-semibold text-wood-dark dark:text-gold-light" }, title),
-            React.createElement("span", { className: "font-bold text-wood dark:text-gold-light" }, `${value.toFixed(0)} GP`)
+            React.createElement("span", { className: "font-bold text-wood dark:text-gold-light" }, `${formatStrongholdNumber(value,0)} GP`)
         ),
         React.createElement("div", { className: "space-y-2 max-h-60 overflow-y-auto pr-2" },
             children
@@ -6306,7 +6297,7 @@ const AssetItem = ({ item, isPending, onDelete, onRename }) => {
             React.createElement("div", { className: "font-semibold text-wood-dark dark:text-gold-light" }, item.name),
             onRename && React.createElement(InlineRename, { item, onRename, placeholder: item.name }),
             dimensionDisplay,
-            React.createElement("div", { className: "text-sm text-wood-text/80 dark:text-parchment-bg/70" }, `${item.totalCost.toFixed(0)} GP`)
+            React.createElement("div", { className: "text-sm text-wood-text/80 dark:text-parchment-bg/70" }, `${formatStrongholdNumber(item.totalCost,0)} GP`)
         ),
         React.createElement("button", {
             onClick: onDelete,
@@ -6583,8 +6574,8 @@ const SummaryTab = ({ stronghold }) => {
     );
 
     const maintenanceDisplayValue = missingServants > 0 
-        ? `-${maintenanceWeekly.toFixed(2)} gp (inkl. +${missingServants * 100}% Strafe)` 
-        : `-${maintenanceWeekly.toFixed(2)} gp`;
+        ? `-${formatStrongholdNumber(maintenanceWeekly,2)} GP (inkl. +${missingServants * 100}% Strafe)`
+        : `-${formatStrongholdNumber(maintenanceWeekly,2)} GP`;
 
     const handlePrint = () => {
         const { staticPerks, scaledBonuses } = getAllPerks();
@@ -6619,8 +6610,8 @@ const SummaryTab = ({ stronghold }) => {
                 ? `<span class="item-custom">${escapeStrongholdHtml(item.customName)}</span> <span class="item-detail">(${escapeStrongholdHtml(item.name)})</span>`
                 : `<span class="item-name">${escapeStrongholdHtml(item.name)}</span>`;
             const detailStr = item.area
-                ? `${item.area} sq ft · ${item.totalCost.toFixed(0)} GP`
-                : `${item.length}×${item.height}×${item.thickness} ft · ${item.totalCost.toFixed(0)} GP`;
+                ? `${item.area} sq ft · ${formatStrongholdNumber(item.totalCost,0)} GP`
+                : `${item.length}×${item.height}×${item.thickness} ft · ${formatStrongholdNumber(item.totalCost,0)} GP`;
             return `<div class="print-item">${nameStr}<br><span class="item-detail">${detailStr}</span></div>`;
         };
 
@@ -6636,7 +6627,7 @@ const SummaryTab = ({ stronghold }) => {
         const staffRows = staff.length > 0
             ? staff.map(s => {
                 const nameStr = s.customRole ? `${escapeStrongholdHtml(s.customRole)} (${escapeStrongholdHtml(s.hirelingType)})` : escapeStrongholdHtml(s.hirelingType);
-                const costStr = s.isVolunteer ? 'Freiwillig·1.40 GP/W' : `${s.totalCost.toFixed(2)} GP/W`;
+                const costStr = s.isVolunteer ? 'Freiwillig·1.40 GP/W' : `${formatStrongholdNumber(s.totalCost,2)} GP/W`;
                 const assignedTo = s.assignedJobId
                     ? (() => { for (const c of components) { const j = c.jobSlots?.find(j=>j.id===s.assignedJobId); if(j) return ` → ${escapeStrongholdHtml(c.customName||c.name)}`; } return ''; })()
                     : '';
@@ -6652,7 +6643,7 @@ const SummaryTab = ({ stronghold }) => {
                 const nameStr = item.customName
                     ? `${escapeStrongholdHtml(item.customName)} <span style="color:#999">(${escapeStrongholdHtml(item.name)})</span>`
                     : escapeStrongholdHtml(item.name);
-                return `<div class="print-item"><span class="item-name">${nameStr}</span><br><span class="item-detail">${status} · ${days} Tage · ${item.totalCost.toFixed(0)} GP</span></div>`;
+                return `<div class="print-item"><span class="item-name">${nameStr}</span><br><span class="item-detail">${status} · ${days} Tage · ${formatStrongholdNumber(item.totalCost,0)} GP</span></div>`;
             }).join('')
             : '<div class="print-item"><span class="item-detail" style="color:#166534">✅ Alles fertiggestellt!</span></div>';
 
@@ -6666,12 +6657,12 @@ const SummaryTab = ({ stronghold }) => {
             <div class="print-subtitle">
                 Weltzeit: ${dateStr}${worldDateLabel ? ` · "${escapeStrongholdHtml(worldDateLabel)}"` : ''}
                 &nbsp;·&nbsp; Simuliert bis: ${simDateStr}
-                &nbsp;·&nbsp; Gesamtwert: ${totalValue.toFixed(0)} GP
+                &nbsp;·&nbsp; Gesamtwert: ${formatStrongholdNumber(totalValue,0)} GP
                 &nbsp;·&nbsp; Fläche: ${totalArea} sq ft
             </div>
         </div>
 
-        ${totalDamage > 0 ? `<div class="print-damage-warning">⚠️ Festung beschädigt: ${totalDamage.toFixed(0)} GP Schaden ausstehend! Reparaturkosten: ${totalDamage.toFixed(0)} GP</div>` : ''}
+        ${totalDamage > 0 ? `<div class="print-damage-warning">⚠️ Festung beschädigt: ${formatStrongholdNumber(totalDamage,0)} GP Schaden ausstehend! Reparaturkosten: ${formatStrongholdNumber(totalDamage,0)} GP</div>` : ''}
 
         <!-- Werte + Ressourcen -->
         <div class="print-grid">
@@ -6683,7 +6674,7 @@ const SummaryTab = ({ stronghold }) => {
                     ${row('Industrieller Wert', industrialValue.toFixed(0) + ' GP')}
                     ${row('Ökonomischer Wert', economicValue.toFixed(0) + ' GP')}
                     ${row('Sozialer Wert', socialValue.toFixed(0) + ' GP')}
-                    <div class="print-total-row"><span>GESAMT</span><span>${totalValue.toFixed(0)} GP</span></div>
+                    <div class="print-total-row"><span>GESAMT</span><span>${formatStrongholdNumber(totalValue,0)} GP</span></div>
                 </div>
             </div>
             <div class="print-section">
@@ -6715,7 +6706,7 @@ const SummaryTab = ({ stronghold }) => {
                         ${row('Aktuelles Vermögen', (strongholdTreasury||0).toFixed(2) + ' GP', (strongholdTreasury||0) >= 0 ? 'green' : 'red')}
                         <div class="print-total-row" style="font-size:11pt;">
                             <span>Netto/Woche</span>
-                            <span style="color:${netWeekly>=0?'#166534':'#b91c1c'}">${netWeekly>=0?'+':''}${netWeekly.toFixed(2)} GP</span>
+                            <span style="color:${netWeekly>=0?'#166534':'#b91c1c'}">${netWeekly>=0?'+':''}${formatStrongholdNumber(netWeekly,2)} GP</span>
                         </div>
                     </div>
                 </div>
@@ -6789,7 +6780,7 @@ const SummaryTab = ({ stronghold }) => {
 
         <!-- Personal -->
         <div class="print-section" style="margin-bottom:14pt;">
-            <div class="print-section-header">👥 Personal (${staff.reduce((s,e)=>s+e.quantity,0)} Personen · ${staffTotalWeekly.toFixed(2)} GP/W effektiv)</div>
+            <div class="print-section-header">👥 Personal (${staff.reduce((s,e)=>s+e.quantity,0)} Personen · ${formatStrongholdNumber(staffTotalWeekly,2)} GP/W effektiv)</div>
             <div class="print-section-body">
                 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10pt;">${staffRows}</div>
             </div>
@@ -6813,7 +6804,7 @@ const SummaryTab = ({ stronghold }) => {
         <div class="print-footer">
             Erstellt mit D&D Stronghold Builder · ${dateStr}
             ${activeSaveName ? ' · Spielstand: ' + escapeStrongholdHtml(activeSaveName) : ''}
-            &nbsp;·&nbsp; Gesamtbaukosten: ${grandTotal.toFixed(0)} GP
+            &nbsp;·&nbsp; Gesamtbaukosten: ${formatStrongholdNumber(grandTotal,0)} GP
         </div>`;
 
         const el = document.getElementById('stronghold-print-template');
@@ -6834,7 +6825,7 @@ const SummaryTab = ({ stronghold }) => {
                     React.createElement("span", null, "Als PDF / Drucken")
                 )
             ),
-            React.createElement("p", { className: "mb-6" }, `Deine fertigen Anlagen bestimmen den Festungswert. Wochengewinn: besetzter IV × ${stronghold.ivRate.toFixed(1)}% + wirksamer ÖV × ${stronghold.evRate.toFixed(1)}%, begrenzt durch die Industrie. Davon werden die reduzierten Gehälter und die Wartung abgezogen. Baukosten und Festungswerte findest du unten in getrennten Spalten.`),
+            React.createElement(StrongholdTabGuide,{tab:"summary",stronghold}, `Deine fertigen Anlagen bestimmen den Festungswert. Wochengewinn: besetzter IV × ${stronghold.ivRate.toFixed(1)}% + wirksamer ÖV × ${stronghold.evRate.toFixed(1)}%, begrenzt durch die Industrie. Davon werden die reduzierten Gehälter und die Wartung abgezogen. Baukosten und Festungswerte findest du unten in getrennten Spalten.`),
              React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-8" },
                 React.createElement("div", { className: "space-y-8" },
                     React.createElement(StrongholdValueBreakdown,{stronghold}),
@@ -6893,7 +6884,7 @@ const SummaryTab = ({ stronghold }) => {
                         )
                     ),
                     React.createElement(SummarySection, { title: "Beschädigungen", icon: "🩹" },
-                        React.createElement(SummaryRow, { label: "Gesamtschaden", value: `${totalDamage.toFixed(0)} GP`, isNegative: totalDamage > 0 }),
+                        React.createElement(SummaryRow, { label: "Gesamtschaden", value: `${formatStrongholdNumber(totalDamage,0)} GP`, isNegative: totalDamage > 0 }),
                         totalDamage > 0 && (
                             React.createElement("div", { className: "mt-4 pt-3 border-t-2 border-wood-light/30 dark:border-gold-dark/30 space-y-2" },
                                 React.createElement("label", { htmlFor: "repair-amount", className: "block text-center font-semibold" }, "Schaden reparieren:"),
@@ -6912,20 +6903,20 @@ const SummaryTab = ({ stronghold }) => {
                     React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-6" },
                         React.createElement("div", { className: "bg-black/10 dark:bg-black/20 p-4 rounded" },
                             React.createElement("h4", { className: "font-bold text-center text-lg text-green-800 dark:text-green-300 mb-2" }, "📈 Einnahmen"),
-                            React.createElement(SummaryRow, { label: "Industrieertrag", value: `+${industrialPotential.toFixed(2)} gp` }),
-                            React.createElement(SummaryRow, { label: "Wirtschaftsertrag", value: `+${economicPotential.toFixed(2)} gp` }),
-                            React.createElement(SummaryTotalRow, { label: "Einnahmen gesamt", value: `+${weeklyProfit.toFixed(2)} gp`, isNegative: false })
+                            React.createElement(SummaryRow, { label: "Industrieertrag", value: `+${formatStrongholdNumber(industrialPotential,2)} GP` }),
+                            React.createElement(SummaryRow, { label: "Wirtschaftsertrag", value: `+${formatStrongholdNumber(economicPotential,2)} GP` }),
+                            React.createElement(SummaryTotalRow, { label: "Einnahmen gesamt", value: `+${formatStrongholdNumber(weeklyProfit,2)} GP`, isNegative: false })
                         ),
                         React.createElement("div", { className: "bg-black/10 dark:bg-black/20 p-4 rounded" },
                             React.createElement("h4", { className: "font-bold text-center text-lg text-red-800 dark:text-red-300 mb-2" }, "📉 Ausgaben"),
-                            React.createElement(SummaryRow, { label: "Gehälter nach SV-Rabatt", value: `-${staffTotalWeekly.toFixed(2)} gp`, isNegative: true }),
+                            React.createElement(SummaryRow, { label: "Gehälter nach SV-Rabatt", value: `-${formatStrongholdNumber(staffTotalWeekly,2)} GP`, isNegative: true }),
                             React.createElement(SummaryRow, { label: "Wartung", value: maintenanceDisplayValue, isNegative: true }),
-                            React.createElement(SummaryTotalRow, { label: "Ausgaben gesamt", value: `-${weeklyUpkeep.toFixed(2)} gp`, isNegative: true })
+                            React.createElement(SummaryTotalRow, { label: "Ausgaben gesamt", value: `-${formatStrongholdNumber(weeklyUpkeep,2)} GP`, isNegative: true })
                         )
                     ),
                     React.createElement("div", { className: `text-center border-t-4 border-wood-dark/50 dark:border-gold-dark/50 mt-6 pt-4 font-bold text-2xl ${netWeeklyIncome >= 0 ? 'text-green-900 dark:text-green-300' : 'text-red-900 dark:text-red-300'}` },
                         "Wochensaldo: ",
-                        React.createElement("span", { className: "text-3xl ml-2" }, `${netWeeklyIncome.toFixed(2)} gp`)
+                        React.createElement("span", { className: "text-3xl ml-2" }, `${formatStrongholdNumber(netWeeklyIncome,2)} GP`)
                     )
                 )
             ),
@@ -7016,11 +7007,11 @@ const EconomyTab = ({ stronghold }) => {
                 React.createElement("div", null,
                     React.createElement("div", { className: "text-sm flex justify-between text-wood-text/90 dark:text-parchment-bg/80 mb-1" },
                         React.createElement("span", null, "Aktueller Wert:"),
-                        React.createElement("span", { className: "font-bold" }, `${item.currentValue.toFixed(0)} / ${item.baseValue.toFixed(0)} GP`)
+                        React.createElement("span", { className: "font-bold" }, `${item.currentValue.toFixed(0)} / ${formatStrongholdNumber(item.baseValue,0)} GP`)
                     ),
                     item.paidCost && Math.abs(item.paidCost - item.baseValue) > 1 && React.createElement("div", { className: "text-xs text-wood-text/50 dark:text-parchment-bg/40 flex justify-between mb-1" },
                         React.createElement("span", null, "Baukosten (bezahlt):"),
-                        React.createElement("span", null, `${item.paidCost.toFixed(0)} GP`)
+                        React.createElement("span", null, `${formatStrongholdNumber(item.paidCost,0)} GP`)
                     ),
                     React.createElement("div", { className: "w-full h-4 bg-parchment dark:bg-gray-800 rounded-full overflow-hidden border border-wood-light dark:border-gray-600" },
                         React.createElement("div", { style: { width: `${efficiencyPercentage}%` }, className: "h-full bg-gradient-to-r from-yellow-400 to-amber-600 transition-all duration-300 text-right pr-2 text-white text-xs flex items-center justify-end" },
@@ -7030,7 +7021,7 @@ const EconomyTab = ({ stronghold }) => {
                 ),
                 item.merchantGoldContribution > 0 && (
                     React.createElement("div", { className: "text-sm text-green-800 dark:text-green-300 font-semibold pt-1 border-t border-wood/10 dark:border-parchment-bg/10" },
-                        `Händlergold: +${item.merchantGoldContribution.toFixed(2)} GP`
+                        `Händlergold: +${formatStrongholdNumber(item.merchantGoldContribution,2)} GP`
                     )
                 ),
                 item.tavernNote && (
@@ -7045,7 +7036,7 @@ const EconomyTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "💰 Wirtschaft"),
-            React.createElement("p", { className: "mb-6" }, `INDUSTRIEPROFIT: IV × ${(stronghold.ivRate || 2).toFixed(1)}% / Woche (skaliert mit besetzten Fachkräften). ÖKONOMISCHER PROFIT: ÖV × ${(stronghold.evRate || 10).toFixed(1)}% × min(1, IV/ÖV) / Woche – der Faktor min(1, IV/ÖV) bedeutet: Wirtschaft kann nur so viel Profit erwirtschaften wie Industrie sie 'versorgen' kann. Ist ÖV > IV, gibt es einen Effizienz-Verlust. Ideales Verhältnis: IV ≥ ÖV. HÄNDLERGOLD: 25% des effektiven Shop-Werts (mit Händlern besetzt), wird wöchentlich zurückgesetzt. SCHADEN: Wenn Festung beschädigt ist, verlieren alle vier Werte (MV, IV, ÖV, SV) je 1/4 des Gesamtschadens – Moral und Wirtschaft leiden gleichermaßen.`),
+            React.createElement(StrongholdTabGuide,{tab:"economy",stronghold}, `INDUSTRIEPROFIT: IV × ${(stronghold.ivRate || 2).toFixed(1)}% / Woche (skaliert mit besetzten Fachkräften). ÖKONOMISCHER PROFIT: ÖV × ${(stronghold.evRate || 10).toFixed(1)}% × min(1, IV/ÖV) / Woche – der Faktor min(1, IV/ÖV) bedeutet: Wirtschaft kann nur so viel Profit erwirtschaften wie Industrie sie 'versorgen' kann. Ist ÖV > IV, gibt es einen Effizienz-Verlust. Ideales Verhältnis: IV ≥ ÖV. HÄNDLERGOLD: 25% des effektiven Shop-Werts (mit Händlern besetzt), wird wöchentlich zurückgesetzt. SCHADEN: Wenn Festung beschädigt ist, verlieren alle vier Werte (MV, IV, ÖV, SV) je 1/4 des Gesamtschadens – Moral und Wirtschaft leiden gleichermaßen.`),
             React.createElement("div", { className: "grid md:grid-cols-2 gap-8" },
                 React.createElement("div", { className: "space-y-8" },
                     React.createElement("div", { className: "bg-gold/80 dark:bg-gray-800/50 p-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark shadow-lg" },
@@ -7053,7 +7044,7 @@ const EconomyTab = ({ stronghold }) => {
                         React.createElement("div", { className: "text-center mb-4" },
                             React.createElement("div", { className: "text-lg text-wood-text dark:text-parchment-bg/80" }, "Aktuelles Vermögen"),
                             React.createElement("div", { className: `text-5xl font-bold font-cinzel ${strongholdTreasury < 0 ? 'text-red-800 dark:text-red-400' : 'text-green-800 dark:text-green-300'}` },
-                                `${strongholdTreasury.toFixed(2)} GP`
+                                `${formatStrongholdNumber(strongholdTreasury,2)} GP`
                             )
                         ),
                         React.createElement("div", { className: "bg-black/10 dark:bg-black/20 p-4 rounded space-y-3" },
@@ -7086,8 +7077,8 @@ const EconomyTab = ({ stronghold }) => {
                     React.createElement("div", { className: "bg-gold/80 dark:bg-gray-800/50 p-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark shadow-lg" },
                         React.createElement("h3", { className: "text-2xl font-semibold text-center mb-4 text-wood-dark dark:text-gold-light" }, "Wöchentliche Einnahmen (Zusammenfassung)"),
                         React.createElement("div", { className: "space-y-3 bg-black/10 dark:bg-black/20 p-4 rounded" },
-                            React.createElement(InfoRow, { label: "Industrieller Wert (IV)", value: `${industrialValue.toFixed(0)} IV`, tooltip: "Gesamtwert aller industriellen Gebäude, skaliert nach Arbeiterzahl." }),
-                            React.createElement(InfoRow, { label: "Ökonomischer Wert (ÖV)", value: `${economicValue.toFixed(0)} ÖV`, tooltip: "Gesamtwert aller ökonomischen Gebäude, skaliert nach Arbeiterzahl." }),
+                            React.createElement(InfoRow, { label: "Industrieller Wert (IV)", value: `${industrialValue.toFixed(0)} IV`, tooltip: "Festungswert fertiger Industrieanlagen. Die Besetzung begrenzt den Ertrag separat." }),
+                            React.createElement(InfoRow, { label: "Ökonomischer Wert (ÖV)", value: `${economicValue.toFixed(0)} ÖV`, tooltip: "Festungswert fertiger Wirtschaftsanlagen. Die Besetzung und Industrie begrenzen den Ertrag separat." }),
 
                             // Terrain IV/EV effects
                             (terrainValueEffects.iv !== 0 || terrainValueEffects.ev !== 0) && React.createElement("div", { className: "mt-1 mb-1 p-2 bg-blue-100/60 dark:bg-blue-900/30 rounded border border-blue-400/50 dark:border-blue-600/40" },
@@ -7168,7 +7159,7 @@ const EconomyTab = ({ stronghold }) => {
                                             `Boni gesamt (${totalPct > 0 ? '+' : ''}${totalPct}%)`
                                         ),
                                         React.createElement("span", { className: `font-semibold ${bonusGP >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'}` },
-                                            `${bonusGP >= 0 ? '+' : ''}${bonusGP.toFixed(0)} GP`)
+                                            `${bonusGP >= 0 ? '+' : ''}${bonusGP.toFixed(0)} IV`)
                                     ) : null;
                                 })(),
                                 React.createElement("div", { className: "flex justify-between text-xs font-bold text-blue-800 dark:text-blue-200 border-t border-blue-400/30 mt-1 pt-1" },
@@ -7177,7 +7168,7 @@ const EconomyTab = ({ stronghold }) => {
                                 ),
                                 React.createElement("div", { className: "flex justify-between text-xs mt-1 pt-1 border-t border-blue-400/20" },
                                     React.createElement("span", { className: "text-blue-700 dark:text-blue-400" }, `Rate × ${(stronghold.ivRate || 2).toFixed(1)}%`),
-                                    React.createElement("span", { className: "font-bold text-green-700 dark:text-green-400" }, `+${industrialPotential.toFixed(2)} GP/W`)
+                                    React.createElement("span", { className: "font-bold text-green-700 dark:text-green-400" }, `+${formatStrongholdNumber(industrialPotential,2)} GP/W`)
                                 )
                             ),
 
@@ -7218,13 +7209,13 @@ const EconomyTab = ({ stronghold }) => {
                                 ),
                                 React.createElement("div", { className: "flex justify-between text-xs mt-1 pt-1 border-t border-green-400/20" },
                                     React.createElement("span", { className: "text-green-700 dark:text-green-400" }, `Rate × ${(stronghold.evRate || 10).toFixed(1)}%`),
-                                    React.createElement("span", { className: "font-bold text-green-700 dark:text-green-400" }, `+${economicPotential.toFixed(2)} GP/W`)
+                                    React.createElement("span", { className: "font-bold text-green-700 dark:text-green-400" }, `+${formatStrongholdNumber(economicPotential,2)} GP/W`)
                                 )
                             ),
 
                                                         React.createElement("div", { className: "flex justify-between items-baseline border-t-2 border-wood-light/50 dark:border-gold-dark/50 pt-3 mt-3 font-bold text-xl text-green-800 dark:text-green-300", title: "Gesamteinnahmen aus beiden Potentialen" },
                                 React.createElement("span", null, "Wöchentlicher Gewinn:"),
-                                React.createElement("span", null, `${weeklyProfit.toFixed(2)} GP`)
+                                React.createElement("span", null, `${formatStrongholdNumber(weeklyProfit,2)} GP`)
                             )
                         )
                     ),
@@ -7232,7 +7223,7 @@ const EconomyTab = ({ stronghold }) => {
                     React.createElement("div", { className: "bg-gold/80 dark:bg-gray-800/50 p-6 rounded-lg border-2 border-wood-dark dark:border-gold-dark shadow-lg" },
                         React.createElement("h3", { className: "text-2xl font-semibold text-center mb-4 text-wood-dark dark:text-gold-light" }, "Handelskapital"),
                         React.createElement("div", { className: "space-y-3 bg-black/10 dark:bg-black/20 p-4 rounded" },
-                            React.createElement(InfoRow, { label: "Wöchentliches Händlergold", value: `${totalMerchantGold.toFixed(2)} GP`, tooltip: "25% des Gesamtwertes aller 'Shop'-Gebäude (skaliert nach Arbeiterzahl). Setzt sich wöchentlich zurück." }),
+                            React.createElement(InfoRow, { label: "Wöchentliches Händlergold", value: `${formatStrongholdNumber(totalMerchantGold,2)} GP`, tooltip: "25% des Gesamtwertes aller 'Shop'-Gebäude (skaliert nach Arbeiterzahl). Setzt sich wöchentlich zurück." }),
                             React.createElement("div", { className: "py-2" },
                                 React.createElement("label", { className: "block font-semibold mb-2 text-wood-text/90 dark:text-parchment-bg/80" }, "Ausgegebenes Gold diese Woche:"),
                                 React.createElement("input", { 
@@ -7249,7 +7240,7 @@ const EconomyTab = ({ stronghold }) => {
                             ),
                             React.createElement("div", { className: "flex justify-between items-baseline border-t-2 border-wood-light/50 dark:border-gold-dark/50 pt-3 mt-3 font-bold text-xl text-green-800 dark:text-green-300" },
                                 React.createElement("span", null, "Verbleibendes Gold:"),
-                                React.createElement("span", null, `${(totalMerchantGold - merchantGoldSpentThisWeek).toFixed(2)} GP`)
+                                React.createElement("span", null, `${formatStrongholdNumber((totalMerchantGold - merchantGoldSpentThisWeek),2)} GP`)
                             )
                         )
                     )
@@ -7258,7 +7249,7 @@ const EconomyTab = ({ stronghold }) => {
                 React.createElement("div", { className: "space-y-8" },
                     React.createElement("div", null,
                         React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-4" }, "Produktionsübersicht pro Gebäude"),
-                        React.createElement("div", { className: "bg-parchment-light/80 dark:bg-gray-800/30 p-4 rounded-lg border border-wood-light dark:border-gray-600 max-h-[600px] overflow-y-auto space-y-3 shadow-inner" },
+                        React.createElement("div", { className: "bg-parchment-light/80 dark:bg-gray-800/30 p-4 rounded-lg border border-wood-light dark:border-gray-600 review-long-list space-y-3 shadow-inner" },
                             economicComponentsBreakdown.length > 0 ? (
                                 economicComponentsBreakdown.map(item => React.createElement(BreakdownItem, { key: item.id, item: item }))
                             ) : (
@@ -7394,7 +7385,7 @@ const DefenseTab = ({ stronghold }) => {
     return (
         React.createElement("div", null,
             React.createElement("h2", { className: "text-3xl font-medieval text-wood-dark dark:text-gold-light mb-2" }, "🛡️ Verteidigung"),
-            React.createElement("p", { className: "mb-6" }, "VERTEIDIGUNGSBONUS: max(-90%, 200% - (IV+EV)/MV × 100%). Effektiver Garnisons-CR = Basis-CR × (1 + Verteidigungsbonus). ANGRIFFSCHANCE: Angriff wenn W100 ≤ max(2, min(100, round(25 × (1 + Angriffschancebonus)))). ANGRIFFS-CR-SCHÄTZUNG: (MV+IV+ÖV) ÷ 2000, min 0,5, max 30. SCHADEN bei Angriff: (TV × AtkCR / GarnisonCR) ÷ 10, min TV×1%, max TV×200%. Der Schaden wird zu je 1/4 von MV, IV, ÖV und SV abgezogen – Angriffe treffen Moral und Infrastruktur gleichermaßen. WÖCHENTLICHE SIMULATION: Profit − (Gehälter + Wartung) = Netto-Wocheneinkommen → wird zur Schatzkammer addiert."),
+            React.createElement(StrongholdTabGuide,{tab:"defense",stronghold}, "VERTEIDIGUNGSBONUS: max(-90%, 200% - (IV+EV)/MV × 100%). Effektiver Garnisons-CR = Basis-CR × (1 + Verteidigungsbonus). ANGRIFFSCHANCE: Angriff wenn W100 ≤ max(2, min(100, round(25 × (1 + Angriffschancebonus)))). ANGRIFFS-CR-SCHÄTZUNG: (MV+IV+ÖV) ÷ 2000, min 0,5, max 30. SCHADEN bei Angriff: (TV × AtkCR / GarnisonCR) ÷ 10, min TV×1%, max TV×200%. Der Schaden wird zu je 1/4 von MV, IV, ÖV und SV abgezogen – Angriffe treffen Moral und Infrastruktur gleichermaßen. WÖCHENTLICHE SIMULATION: Profit − (Gehälter + Wartung) = Netto-Wocheneinkommen → wird zur Schatzkammer addiert."),
             React.createElement("div", { className: "grid md:grid-cols-2 gap-8" },
                 React.createElement("div", null,
                     React.createElement("div", { className: "bg-red-900/10 dark:bg-red-900/30 p-6 rounded-lg border-2 border-red-800/50 dark:border-red-500/50 shadow-lg mb-8" },
@@ -7521,7 +7512,7 @@ const DefenseTab = ({ stronghold }) => {
                     // MV Building List
                     React.createElement("div", null,
                         React.createElement("h3", { className: "text-2xl font-medieval text-wood-dark dark:text-gold-light mb-4" }, "⚔️ Beiträge zum Militärwert"),
-                        React.createElement("div", { className: "bg-parchment-light/80 dark:bg-gray-800/30 p-4 rounded-lg border border-wood-light dark:border-gray-600 max-h-[600px] overflow-y-auto space-y-3 shadow-inner" },
+                        React.createElement("div", { className: "bg-parchment-light/80 dark:bg-gray-800/30 p-4 rounded-lg border border-wood-light dark:border-gray-600 review-long-list space-y-3 shadow-inner" },
                             militaryComponentsBreakdown.length > 0 ? (
                                 militaryComponentsBreakdown.map(item => {
                                     const colorClass = item.classification === 'military_wall' ? 'border-stone-500' : item.classification === 'military_siege' ? 'border-orange-500' : 'border-red-500';
@@ -7538,7 +7529,7 @@ const DefenseTab = ({ stronghold }) => {
                                             React.createElement("div", { className: "text-right" },
                                                 React.createElement("span", { className: "font-bold text-lg text-red-800 dark:text-red-300" }, `${item.currentValue.toFixed(0)} MV`),
                                                 item.paidCost && Math.abs(item.paidCost - item.baseValue) > 1 && React.createElement("div", { className: "text-xs text-wood-text/50 dark:text-parchment-bg/40" },
-                                                    `Baukosten: ${item.paidCost.toFixed(0)} GP`
+                                                    `Baukosten: ${formatStrongholdNumber(item.paidCost,0)} GP`
                                                 )
                                             )
                                         ),
@@ -7547,7 +7538,7 @@ const DefenseTab = ({ stronghold }) => {
                                             return React.createElement("div", null,
                                                 React.createElement("div", { className: "text-sm flex justify-between text-wood-text/90 dark:text-parchment-bg/80 mb-1" },
                                                     React.createElement("span", null, "MV-Beitrag:"),
-                                                    React.createElement("span", { className: "font-bold" }, `${item.currentValue.toFixed(0)} / ${item.baseValue.toFixed(0)} GP`)
+                                                    React.createElement("span", { className: "font-bold" }, `${item.currentValue.toFixed(0)} / ${formatStrongholdNumber(item.baseValue,0)} GP`)
                                                 ),
                                                 React.createElement("div", { className: "w-full h-4 bg-parchment dark:bg-gray-800 rounded-full overflow-hidden border border-wood-light dark:border-gray-600" },
                                                     React.createElement("div", { style: { width: `${effPct}%` }, className: `h-full transition-all duration-300 text-right pr-2 text-white text-xs flex items-center justify-end ${effPct >= 100 ? 'bg-gradient-to-r from-green-400 to-green-600' : effPct > 0 ? 'bg-gradient-to-r from-orange-400 to-orange-600' : 'bg-gradient-to-r from-red-400 to-red-600'}` },
@@ -8486,7 +8477,7 @@ const App = () => {
             renderTabContent()
           )
         ),
-        React.createElement('footer',{className:'app-footer'},React.createElement('span',null,'Stronghold Builder 2.1 · Spielstände bleiben lokal auf diesem Gerät'),React.createElement('a',{href:'https://github.com/Shirako1988/Stonghold-Builder-5e-2014',target:'_blank',rel:'noopener noreferrer'},'Projekt & Quellcode'))
+        React.createElement('footer',{className:'app-footer'},React.createElement('span',null,'Stronghold Builder 2.2 · Spielstände bleiben lokal auf diesem Gerät'),React.createElement('a',{href:'https://github.com/Shirako1988/Stonghold-Builder-5e-2014',target:'_blank',rel:'noopener noreferrer'},'Projekt & Quellcode'))
       )
     )
   );

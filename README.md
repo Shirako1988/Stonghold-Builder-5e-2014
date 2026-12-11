@@ -1,4 +1,4 @@
-# D&D Stronghold Builder 2.1
+# D&D Stronghold Builder 2.2
 
 [App öffnen](https://shirako1988.github.io/Stonghold-Builder-5e-2014/)
 
@@ -17,6 +17,10 @@ Verwaltung von Festungen, Bauprojekten, Personal, Wirtschaft und Verzauberungen 
 Der unveränderte Quellcode vor Version 2.0 liegt im [Sicherungsbranch](https://github.com/Shirako1988/Stonghold-Builder-5e-2014/tree/backup/original-vor-ueberarbeitung-2026-12-11), Commit `2d7227a8b98f692f7c4642c64fc44a5f1ef21ce8`. Persönliche Spielstände gehören nicht ins Repository.
 
 ## Änderungen
+
+Version 2.2 ergänzt in allen zehn Bereichen eine kompakte Ergebnisübersicht und aufklappbare Rechenregeln. Baukosten, Festungswerte, laufende Erträge, tatsächliche Ausgaben und Angriffschance sind klarer getrennt. Lange Gebäudelisten scrollen mit der Seite. Der Verzauberungskatalog zeigt zunächst 24 Treffer und lässt sich schrittweise erweitern; Suche und Filter erfassen weiterhin alle 136 Einträge. Fertigungsaufträge haben ausdrücklich beschriftete Felder.
+
+Unter **Soziales → Hausregeln vergleichen** lassen sich die aktuelle Regel, ein 75%-Cap sowie Faktoren ×3 und ×4 vergleichen. Dies ist eine reine Vorschau ohne Änderungen an Spielständen oder Wochenabrechnungen. Die aktive Gehaltsregel bleibt unverändert.
 
 Version 2.1 verbessert die Belegungsanzeige im Personal-Tab: Jede Unterkunft trennt festes Personal, Freiwillige und sofort freie Betten. Zusätzlich wird gezeigt, wie viele neue Personen nach einer möglichen Umverteilung der Freiwilligen unterbringbar sind. Diese Möglichkeiten teilen sich die freien Betten und sind daher nicht addierbar. Fehlende Unterkünfte werden ausdrücklich ausgewiesen. Die Spielregeln und gespeicherten Personalzuweisungen bleiben erhalten.
 
@@ -46,7 +50,7 @@ python -m http.server 8770 --bind 127.0.0.1
 
 Anschließend `http://127.0.0.1:8770/` öffnen. `npm run build` erzeugt `styles.css`, kopiert die gepinnten React-Bibliotheken und prüft die Syntax der Inline-Skripte.
 
-Die Tests verwenden synthetische Spielstände und fake-indexeddb. Sie prüfen 47 Fälle, darunter Berechnungen, Migration, Export/Import, Historie, Speicherfehler, parallele Fenster, Kopiersicherheit, Bauzeiten, Kalendergrenzen und die flexible Unterbringung von Freiwilligen. Ein lokales Kampagnenbackup kann zusätzlich über `STRONGHOLD_BACKUP_PATH` eingebunden werden; es wird nicht veröffentlicht. Der optionale Referenzstand muss die im Regressionstest dokumentierten Vergleichswerte enthalten.
+Die Tests verwenden synthetische Spielstände und fake-indexeddb. Sie prüfen 49 Fälle, darunter Berechnungen, Migration, Export/Import, Historie, Speicherfehler, parallele Fenster, Kopiersicherheit, Bauzeiten, Kalendergrenzen, die flexible Unterbringung von Freiwilligen und die unverbindliche Gehaltsvorschau. Ein lokales Kampagnenbackup kann zusätzlich über `STRONGHOLD_BACKUP_PATH` eingebunden werden; es wird nicht veröffentlicht. Der optionale Referenzstand muss die im Regressionstest dokumentierten Vergleichswerte enthalten.
 
 ```powershell
 $env:STRONGHOLD_BACKUP_PATH='D:/Pfad/zum/Referenzbackup.json'
