@@ -22,8 +22,8 @@ test('T01', 'Original backup: wall contribution, bonuses and SV salary compariso
   const a = await makeApp(clone(backup)); const s = a.flush();
   const walls = s.walls.filter(w => w.constructionStatus === 'completed').reduce((n, w) => n + w.pureCost * s.globalPriceScale, 0);
   near(walls, 9000); near(s.baseMilitaryValue, 14625); near(s.militaryValue, 10822.5);
-  near(s.comparisonValue, (s.militaryValue + s.industrialValue + s.economicValue) * 2);
-  near(s.salaryReductionPercentage, 100);
+  near(s.comparisonValue, (s.salaryMilitaryValue + s.industrialValue + s.economicValue) * 4);
+  near(s.salaryReductionPercentage, 75);
   findings.backup = { walls, rooms: s.baseMilitaryValue - walls, baseMV: s.baseMilitaryValue, mv: s.militaryValue, iv: s.industrialValue, ev: s.economicValue, sv: s.socialValue, comparison: s.comparisonValue, salaryReduction: s.salaryReductionPercentage, netIncome: s.weeklyProfit - s.weeklyUpkeep, treasury: s.strongholdTreasury, compactChars: JSON.stringify(backup).length };
   return findings.backup;
 });
@@ -110,7 +110,8 @@ test('T16', 'Damage and repairs alter asset values, and repair is capped at zero
   const a=await makeApp(slot(state)); a.flush(); near(a.value.militaryValue,9900); await a.act(s=>s.repairDamage(100)); near(a.value.totalDamage,300); await a.act(s=>s.repairDamage(1000)); near(a.value.totalDamage,0);
 });
 test('T17', 'Crafting cancellation reschedules the next order without an empty gap', async () => {
-  const a=await makeApp(slot(blank())); a.flush(); await a.act(s=>s.addCraftingOrder('worker','Smith','Smithy','A',10,10)); await a.act(s=>s.addCraftingOrder('worker','Smith','Smithy','B',10,5));
+  const state=blank();state.components=[room('craft','industrial',500,[{id:'worker',role:'Smith',filledBy:'smith'}])];state.staff=[staff('smith','worker')];
+  const a=await makeApp(slot(state)); a.flush(); await a.act(s=>s.addCraftingOrder('worker','Smith','Smithy','A',10,10)); await a.act(s=>s.addCraftingOrder('worker','Smith','Smithy','B',10,5));
   const first=a.value.craftingOrders[0]; await a.act(s=>s.removeCraftingOrder(first.id)); findings.craftingGap={worldDate:a.value.worldDate,nextStart:a.value.craftingOrders[0].startDate};
   assert.equal(a.value.craftingOrders[0].startDate,a.value.worldDate);
 });

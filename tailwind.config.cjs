@@ -1,5 +1,5 @@
 module.exports = {
-  content: ['./index.html', './stronghold-ui.js', './stronghold-review.js'],
+  content: ['./index.html', './stronghold-ui.js', './stronghold-review.js', './stronghold-crafting-ui.js'],
   darkMode: 'class',
   theme: { extend: {
     fontFamily: { medieval: ['Georgia','serif'], cinzel: ['system-ui','sans-serif'] },

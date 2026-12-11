@@ -28,9 +28,15 @@ function validateStrongholdState(input) {
     if (!isRecord(input) || !isRecord(input.site) || !['components','walls','staff'].every(key => Array.isArray(input[key]))) {
         throw new Error('Der Spielstand benötigt Standort, Gebäude, Mauern und Personal. Die vorhandenen Spielstände bleiben erhalten.');
     }
-    for (const key of ['enchantments','enchantmentPins','drawElements','simulationLog','constructionQueue','craftingOrders']) {
+    for (const key of ['enchantments','enchantmentPins','drawElements','simulationLog','constructionQueue','craftingOrders','productionReservations']) {
         if (input[key] != null && !Array.isArray(input[key])) throw new Error(`Ungültige Liste im Spielstand: ${key}.`);
     }
+    for(const order of input.craftingOrders || []) {
+        if(!isRecord(order) || typeof order.id!=='string' || typeof order.workerSlotId!=='string' || !Number.isFinite(calendarDayNumber(order.startDate)) || !Number.isFinite(Number(order.durationDays)) || Number(order.durationDays)<1 || !Number.isFinite(Number(order.cost)) || Number(order.cost)<0)throw new Error('Ein Fertigungsauftrag ist ungültig.');
+        for(const field of ['repeatEnabled','repeatPaymentDue','finished','paused'])if(order[field]!=null&&typeof order[field]!=='boolean')throw new Error('Ein Loop-Status ist ungültig.');
+        for(const field of ['completedCount','collectedCount'])if(order[field]!=null&&(!Number.isInteger(order[field])||order[field]<0))throw new Error('Die gefertigte Stückzahl ist ungültig.');
+    }
+    for(const r of input.productionReservations || [])if(!isRecord(r)||typeof r.slotId!=='string'||typeof r.orderId!=='string'||!Number.isFinite(calendarDayNumber(r.startDate))||!Number.isFinite(calendarDayNumber(r.endDate))||r.endDate<r.startDate)throw new Error('Eine Arbeitszeitreservierung ist ungültig.');
     if (input.simulationLog?.some(line => typeof line !== 'string')) throw new Error('Das Ereignisprotokoll ist ungültig.');
     for (const key of ['features','customFeatures','resourceBonuses']) {
         if (input.site[key] != null && !Array.isArray(input.site[key])) throw new Error(`Ungültige Standortangabe: ${key}.`);
@@ -47,6 +53,10 @@ function validateStrongholdState(input) {
                 if (item[field] != null && (!Number.isFinite(Number(item[field])) || Number(item[field]) < 0)) throw new Error(`Ungültiger Zahlenwert: ${key}.${field}.`);
             }
             if (item.jobSlots != null && (!Array.isArray(item.jobSlots) || item.jobSlots.some(job => !isRecord(job) || typeof job.id !== 'string' || typeof job.role !== 'string'))) throw new Error('Die Arbeitsplätze eines Gebäudes sind ungültig.');
+            for(const job of item.jobSlots || []) {
+                if(job.productionMode!=null&&!['internal','commercial'].includes(job.productionMode))throw new Error('Eine Arbeitsplatznutzung ist ungültig.');
+                if(job.productionModeHistory!=null&&(!Array.isArray(job.productionModeHistory)||job.productionModeHistory.some(h=>!isRecord(h)||!Number.isFinite(calendarDayNumber(h.date))||!['internal','commercial'].includes(h.mode))))throw new Error('Die Nutzungshistorie eines Arbeitsplatzes ist ungültig.');
+            }
             if (item.constructionStatus && !['pending','in_progress','completed','completed_pending_ack'].includes(item.constructionStatus)) throw new Error('Ein Baustatus ist ungültig.');
         }
     }
@@ -129,13 +139,16 @@ function rescheduleStrongholdOrders(orders, workerId, date) {
     });
 }
 
-function calculateStrongholdValues(state) {
+function calculateStrongholdValues(state, productionDate=strongholdWorkDate(state)) {
     const scale = numeric(state.globalPriceScale, 1) || 1;
     const components = state.components.filter(c => c.constructionStatus === 'completed');
     const walls = state.walls.filter(w => w.constructionStatus === 'completed');
     const intrinsic = item => Math.max(0, numeric(item.pureCost ?? item.baseCost)) * scale;
     const efficiency = (c, empty=1) => c.jobSlots?.length ? c.jobSlots.filter(j=>j.filledBy).length/c.jobSlots.length : empty;
-    const full = classification => sumBy(components.filter(c=>c.classification===classification), c => {
+    const kitchenShare=c=>(c.jobSlots || []).length?(c.jobSlots || []).filter(j=>strongholdSlotMode(c,j,productionDate)==='commercial').length/c.jobSlots.length:(c.classification==='industrial'?1:0);
+    const full = classification => sumBy(components, c => {
+        if(c.name.startsWith('Kitchen,'))return intrinsic(c)*(classification==='industrial'?kitchenShare(c):classification==='social'?1-kitchenShare(c):0);
+        if(c.classification!==classification)return 0;
         const crew = COMPONENTS[c.category]?.[c.name]?.crewRequired;
         return intrinsic(c) * (crew ? Math.max(0,Math.min(1,numeric(state.siegeAssignments?.[c.id]?.crew)/crew)) : 1);
     });
@@ -179,7 +192,7 @@ function calculateStrongholdValues(state) {
     const economicValue=adjusted(baseEconomicValue,percentages.ev);
     const socialValue=adjusted(baseSocialValue+actualPriestBonus,percentages.sv);
     const totalValue=militaryValue+industrialValue+economicValue+socialValue;
-    const baseScaledIV=scaled('industrial');
+    const baseScaledIV=sumBy(components.filter(c=>c.classification==='industrial'||c.name.startsWith('Kitchen,')),c=>intrinsic(c)*strongholdCommercialEfficiency(state,c,productionDate));
     const baseScaledShopEV=scaled('economic');
     const baseScaledEV=baseScaledShopEV+tavernTotal*0.4;
     const industrialValueForProfit=adjusted(baseScaledIV,percentages.iv);
@@ -187,8 +200,9 @@ function calculateStrongholdValues(state) {
     const industrialPotential=industrialValueForProfit*(numeric(state.ivRate,2)||2)/100;
     const economicPotential=Math.min(industrialValueForProfit,economicValueForProfit)*(numeric(state.evRate,10)||10)/100;
     const weeklyProfit=industrialPotential+economicPotential;
-    const comparisonValue=(militaryValue+industrialValue+economicValue)*2;
-    const salaryReductionPercentage=comparisonValue>0?Math.max(0,Math.min(100,socialValue/comparisonValue*100)):0;
+    const salaryMilitaryValue=adjusted(militaryRoomValue+enchantmentValueByCategory.military,percentages.mv);
+    const comparisonValue=(salaryMilitaryValue+industrialValue+economicValue)*4;
+    const salaryReductionPercentage=comparisonValue>0?Math.max(0,Math.min(75,socialValue/comparisonValue*100)):(socialValue>0?75:0);
     const baseStaffTotalWeekly=sumBy(state.staff,s=>numeric(s.totalCost));
     const staffTotalWeekly=baseStaffTotalWeekly*(1-salaryReductionPercentage/100);
     const totalArea=sumBy(state.components,c=>numeric(c.area));
@@ -208,20 +222,29 @@ function calculateStrongholdValues(state) {
     const baseGarrisonCR=sumBy(state.staff,s=>Math.max(0,numeric(s.cr))*numeric(s.quantity));
     const garrisonCR=Math.max(0,baseGarrisonCR*(1+defenseBonus));
     const attackCR=Math.max(0.5,Math.min(30,(militaryValue+industrialValue+economicValue)/2000));
-    return {calculateFullValue:full,calculateScaledValue:scaled,enchantmentValueByCategory,wallValue,militaryRoomValue,baseMilitaryValue,baseIndustrialValue,baseEconomicValue,baseSocialValue,tavernBonus,totalChapelValue,priestCount,potentialPriestBonus,actualPriestBonus,terrainMvBonus,terrainValueEffects,featureMvBonus,resourceBonusMults,customValueMults,percentages,damageShare,militaryValue,industrialValue,economicValue,socialValue,totalValue,baseScaledIV,baseScaledEV,baseScaledShopEV,industrialValueForProfit,economicValueForProfit,industrialPotential,economicPotential,weeklyProfit,comparisonValue,salaryReductionPercentage,baseStaffTotalWeekly,staffTotalWeekly,requiredServants,currentServants,missingServants,maintenancePenaltyMultiplier,maintenanceWeekly,weeklyUpkeep,totalMerchantGold,formulaSV,defenseBonus,attackChanceBonus,maxAttackRoll,baseGarrisonCR,garrisonCR,attackCR};
+    return {salaryMilitaryValue,calculateFullValue:full,calculateScaledValue:scaled,enchantmentValueByCategory,wallValue,militaryRoomValue,baseMilitaryValue,baseIndustrialValue,baseEconomicValue,baseSocialValue,tavernBonus,totalChapelValue,priestCount,potentialPriestBonus,actualPriestBonus,terrainMvBonus,terrainValueEffects,featureMvBonus,resourceBonusMults,customValueMults,percentages,damageShare,militaryValue,industrialValue,economicValue,socialValue,totalValue,baseScaledIV,baseScaledEV,baseScaledShopEV,industrialValueForProfit,economicValueForProfit,industrialPotential,economicPotential,weeklyProfit,comparisonValue,salaryReductionPercentage,baseStaffTotalWeekly,staffTotalWeekly,requiredServants,currentServants,missingServants,maintenancePenaltyMultiplier,maintenanceWeekly,weeklyUpkeep,totalMerchantGold,formulaSV,defenseBonus,attackChanceBonus,maxAttackRoll,baseGarrisonCR,garrisonCR,attackCR};
 }
 
 function simulateStrongholdWeek(input, simulationDate, logDate = simulationDate, random = Math.random) {
-    const state=advanceStrongholdConstruction(cloneStronghold(input),simulationDate);
+    let state=advanceStrongholdConstruction(cloneStronghold(input),simulationDate),income=0,upkeep=0;
+    for(let day=0;day<7;day++) {
+        const date=addCalendarDays(simulationDate,day-7);
+        state=advanceStrongholdCrafting(state,date);
+        const daily=calculateStrongholdValues(strongholdAtDate(state,simulationDate),date);
+        income+=daily.weeklyProfit/7;upkeep+=daily.weeklyUpkeep/7;
+    }
+    state=advanceStrongholdConstruction(state,simulationDate);
+    const net=income-upkeep;
+    state.strongholdTreasury=numeric(state.strongholdTreasury)+net;
+    state=advanceStrongholdCrafting(state,simulationDate);
     const values=calculateStrongholdValues(strongholdAtDate(state,simulationDate));
     const log=[...(state.simulationLog || [])];
     const week=log.filter(line=>line.startsWith('__WEEK__')).length+1;
     const stamp=logDate?` [${formatDateDE(logDate)}]`:'';
-    const net=values.weeklyProfit-values.weeklyUpkeep;
-    state.strongholdTreasury=numeric(state.strongholdTreasury)+net;
+
     state.merchantGoldSpentThisWeek=0;
     log.push(`__WEEK__${week}__${stamp}`);
-    log.push(`Woche ${week}${stamp} (Wirtschaft): Einnahmen von ${values.weeklyProfit.toFixed(2)} GP erzielt.`);
+    log.push(`Woche ${week}${stamp} (Wirtschaft): Einnahmen von ${income.toFixed(2)} GP erzielt (Eigenaufträge zeitanteilig berücksichtigt).`);
     log.push(`Woche ${week}${stamp} (Wirtschaft): Nettoeinkommen von ${net.toFixed(2)} GP. Neues Vermögen: ${state.strongholdTreasury.toFixed(2)} GP.`);
     if(values.missingServants>0)log.push(`Woche ${week}${stamp} (Wartung): ACHTUNG! Wartungskosten um ${values.missingServants*100}% erhöht durch Personalmangel (Fehlende Diener: ${values.missingServants}).`);
     if(values.potentialPriestBonus>values.actualPriestBonus)log.push(`Woche ${week}${stamp} (Sozial): Priester-Bonus ist am Limit! Baue mehr Kapellen, um ${Math.round(values.potentialPriestBonus-values.actualPriestBonus)} GP potenziellen Sozialwert freizuschalten.`);
@@ -234,5 +257,6 @@ function simulateStrongholdWeek(input, simulationDate, logDate = simulationDate,
         log.push(`Woche ${week}${stamp} (Verteidigung): 🚨 ANGRIFF! Festung erleidet ${applied.toFixed(0)} GP Schaden. (Angreifer CR: ${values.attackCR.toFixed(2)} vs. Garnison CR: ${values.garrisonCR.toFixed(2)} · Wurf: ${roll} vs. Ziel: ${values.maxAttackRoll})`);
     } else log.push(`Woche ${week}${stamp} (Verteidigung): Kein Angriff (Wurf: ${roll} vs. Ziel: ${values.maxAttackRoll}).`);
     state.simulationLog=log;
+    state.productionReservations=(state.productionReservations || []).filter(r=>r.endDate>simulationDate);
     return state;
 }

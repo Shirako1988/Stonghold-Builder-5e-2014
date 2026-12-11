@@ -110,7 +110,10 @@ test('Calendar arithmetic handles DST, leap years and years below 100',async()=>
     const a=await makeApp();assert.equal(a.api.addDaysIso('2024-02-28',1),'2024-02-29');assert.equal(a.api.addDaysIso('2024-12-31',1),'2025-01-01');assert.equal(a.api.addDaysIso('0098-01-01',7),'0098-01-08');assert.equal(a.api.fullWeeksBetween('2026-10-19','2026-10-26'),1);
 });
 test('Cancelling a queued order leaves current work intact and closes only future gaps',async()=>{
-    const a=await makeApp();await a.act(s=>s.setWorldDate('1498-09-18',''));
+    const seed=await makeApp(),state=clone(seed.api.INITIAL_STATE);
+    state.components=[room('craft',500,{jobSlots:[{id:'w',role:'Smith',filledBy:'smith'}]})];
+    state.staff=[{id:'smith',hirelingKey:'skilled',quantity:1,cr:.25,totalCost:15,costPerUnit:15,assignedJobId:'w'}];
+    const a=await makeApp(save(state));await a.act(s=>s.setWorldDate('1498-09-18',''));
     await a.act(s=>s.addCraftingOrder('w','Smith','Smithy','A',10,10));await a.act(s=>s.addCraftingOrder('w','Smith','Smithy','B',10,5));await a.act(s=>s.addCraftingOrder('w','Smith','Smithy','C',10,2));
     await a.act(s=>s.setWorldDate('1498-09-20',''));const first=a.value.craftingOrders[0],middle=a.value.craftingOrders[1];
     await a.act(s=>s.removeCraftingOrder(middle.id));assert.equal(a.value.craftingOrders[0].startDate,first.startDate);assert.equal(a.value.craftingOrders[1].startDate,'1498-09-28');

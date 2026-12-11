@@ -1,4 +1,4 @@
-# D&D Stronghold Builder 2.2
+# D&D Stronghold Builder 2.3
 
 [App öffnen](https://shirako1988.github.io/Stonghold-Builder-5e-2014/)
 
@@ -18,9 +18,19 @@ Der unveränderte Quellcode vor Version 2.0 liegt im [Sicherungsbranch](https://
 
 ## Änderungen
 
+Version 2.3 zeigt Namen bei Fertigungsaufträgen und nutzt die Arbeitszeit jedes einzelnen Arbeitsplatzes. Ein eigener Auftrag nimmt nur dessen kommerziellen Output aus den Industrieeinnahmen und der Warenversorgung der Läden. Ohne Auftrag wird die besetzte Stelle automatisch wieder gewerblich genutzt. Wochen werden hinsichtlich der Eigenarbeit tageweise abgerechnet; Abbrüche löschen bereits geleistete Arbeit nicht aus der Bilanz.
+
+**Loop** wiederholt einen Auftrag. Der erste Durchlauf bleibt wie bisher manuell bezahlt; jeder weitere Durchlauf wird bei seinem tatsächlichen Start aus der Schatzkammer bezahlt. Bei Geldmangel stoppt die Schleife und der Arbeitsplatz wird wieder gewerblich verfügbar. Ein späterer Geldeingang startet die Schleife nicht ungefragt neu. Fertige Stücke können auch während einer weiteren Wiederholung abgeholt werden. Andere vorgemerkte Aufträge werden vor der nächsten Wiederholung erledigt.
+
+Köche und Stallmeister können unter **Bau & Aufträge** pro Arbeitsplatz zwischen interner Versorgung und Gewerbe aufgeteilt werden. Alte Küchen behalten ihre bisherige Nutzung. Bestehende Ställe dienen zunächst der eigenen Versorgung, damit vorhandene Reittiere ihre Stellplätze behalten.
+
+Die aktive Gehaltsregel lautet jetzt **×4, höchstens 75% Rabatt, Militärwert ohne Mauern**. Mauern zählen weiterhin vollständig zur Verteidigung. Bei Vergleichswert null gilt: positiver SV → 75%, sonst 0%. Der Rabatt erfasst weiterhin Freiwilligenpauschalen und Reittierunterhalt; deren Behandlung wurde nicht zusätzlich geändert. Vergangene Buchungen und gespeichertes Gold werden beim Laden nicht neu berechnet.
+
+Vor Version 2.3 wurde Version 2.2 unter `backup/version-2.2-vor-auftraegen` gesichert.
+
 Version 2.2 ergänzt in allen zehn Bereichen eine kompakte Ergebnisübersicht und aufklappbare Rechenregeln. Baukosten, Festungswerte, laufende Erträge, tatsächliche Ausgaben und Angriffschance sind klarer getrennt. Lange Gebäudelisten scrollen mit der Seite. Der Verzauberungskatalog zeigt zunächst 24 Treffer und lässt sich schrittweise erweitern; Suche und Filter erfassen weiterhin alle 136 Einträge. Fertigungsaufträge haben ausdrücklich beschriftete Felder.
 
-Unter **Soziales → Hausregeln vergleichen** lassen sich die aktuelle Regel, ein 75%-Cap sowie Faktoren ×3 und ×4 vergleichen. Dies ist eine reine Vorschau ohne Änderungen an Spielständen oder Wochenabrechnungen. Die aktive Gehaltsregel bleibt unverändert.
+Unter **Soziales → Hausregeln vergleichen** lassen sich die aktuelle Regel, ein 75%-Cap sowie Faktoren ×3 und ×4 vergleichen. Dies ist eine reine Vorschau ohne Änderungen an Spielständen oder Wochenabrechnungen. In Version 2.2 blieb die damalige Gehaltsregel unverändert; ab Version 2.3 gilt die oben beschriebene neue Regel.
 
 Version 2.1 verbessert die Belegungsanzeige im Personal-Tab: Jede Unterkunft trennt festes Personal, Freiwillige und sofort freie Betten. Zusätzlich wird gezeigt, wie viele neue Personen nach einer möglichen Umverteilung der Freiwilligen unterbringbar sind. Diese Möglichkeiten teilen sich die freien Betten und sind daher nicht addierbar. Fehlende Unterkünfte werden ausdrücklich ausgewiesen. Die Spielregeln und gespeicherten Personalzuweisungen bleiben erhalten.
 

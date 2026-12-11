@@ -32,3 +32,42 @@ html{scroll-behavior:smooth;scroll-padding-top:20px}body,.dark body{background:v
 @media print{body{background:white!important;color:#111!important}.app-page{display:none!important}#stronghold-print-template{display:block!important}}
 
 .new-save-control{display:flex;gap:6px;flex-wrap:wrap}.new-save-control input{border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--surface);color:var(--ink);font-size:12px;width:160px}.storage-notice{flex-basis:100%;margin:5px 0 0;padding:9px 12px;border:1px solid #b9853e;border-radius:7px}.save-status{flex-wrap:wrap}.save-status-actions input[hidden]{display:none}.recovery-screen{max-width:760px;padding:36px;margin:10vh auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}.recovery-screen h1{font-size:28px}.recovery-screen p{margin:18px 0}.recovery-screen button{padding:9px 14px;border:1px solid var(--line);border-radius:8px;margin-right:10px;background:var(--accent);color:var(--page)}
+/* Production assignments and named-worker crafting. */
+.production-panel { margin-top:1.75rem; padding:1.2rem; border:1px solid #92754e; border-radius:.8rem; background:#fff8e9; color:#342619; }
+.production-panel h3 { font-size:1.45rem; font-weight:700; margin-bottom:.55rem; }
+.production-panel h4 { font-size:1.05rem; font-weight:700; }
+.production-panel small { display:block; font-size:.8rem; line-height:1.5; color:#66533e; }
+.production-worker,.craft-worker-heading,.craft-order-heading { display:flex; gap:1rem; align-items:center; justify-content:space-between; }
+.production-worker { padding:.8rem 0; border-top:1px solid #c9b797; flex-wrap:wrap; }
+.production-panel select,.production-panel input { border:1px solid #998261; background:#fffdf6; color:#342619; border-radius:.35rem; padding:.55rem; min-width:0; max-width:100%; }
+.production-panel button { border:1px solid #8a714e; border-radius:.4rem; padding:.45rem .7rem; background:#f0dfc0; color:#382b1f; font-weight:600; }
+.production-panel button:disabled { opacity:.45; cursor:not-allowed; }
+.production-panel button:focus-visible,.production-panel select:focus-visible,.production-panel input:focus-visible { outline:3px solid #9a6b0d; outline-offset:2px; }
+.craft-form,.craft-worker-card { margin-top:1rem; padding:1rem; border:1px solid #c2aa81; border-radius:.6rem; background:#fffdf6; }
+.craft-form-grid { display:grid; grid-template-columns: minmax(200px,2fr) minmax(150px,2fr) repeat(3,minmax(75px,1fr)); gap:.65rem; margin:.8rem 0; }
+.craft-form .craft-submit { background:#654a2d; color:#fff9e9; margin-top:.7rem; }
+.craft-order { margin-top:.8rem; padding:.85rem; border:1px solid #c2aa81; border-radius:.45rem; }
+.craft-order-heading { align-items:flex-start; flex-wrap:wrap; }
+.craft-order-actions { display:flex; justify-content:flex-end; gap:.4rem; margin-top:.6rem; }
+.production-panel .craft-cancel { color:#8b2525; }
+.production-panel .craft-loop.is-on { background:#245d49; color:#fff; border-color:#245d49; }
+.production-status { font-size:.8rem; font-weight:700; padding:.35rem .65rem; border-radius:.3rem; background:#dcebdd; color:#245132; flex-shrink:0; }
+.production-status.internal { background:#e9dff5; color:#59377f; }
+.craft-progress { height:.4rem; background:#d6d5ce; border-radius:.2rem; overflow:hidden; margin-top:.6rem; }
+.craft-progress span { display:block; height:100%; background:#47799e; }
+.craft-ready { background:#e2f0de; border:1px solid #65885e; padding:1rem; border-radius:.5rem; margin-top:1rem; }
+.craft-warning { padding:.6rem; margin-top:.65rem; background:#fff0d3; color:#754517; border-left:3px solid #bc7c22; font-size:.85rem; }
+.dark .production-panel { background:#252930; color:#f3e8d2; border-color:#716650; }
+.dark .production-panel small { color:#d5c7ac; }
+.dark .craft-form,.dark .craft-worker-card { background:#1e242c; border-color:#6f6655; }
+.dark .craft-order,.dark .production-worker { border-color:#6f6655; }
+.dark .production-panel select,.dark .production-panel input { background:#343c48; color:#fff1d2; border-color:#9c8b70; }
+.dark .production-panel button { background:#4d473b; color:#fff0ce; border-color:#9c8b70; }
+.dark .production-panel .craft-loop.is-on { background:#326d55; color:#fff; }
+.dark .production-panel .craft-cancel { color:#ffc0b5; }
+.dark .craft-ready { background:#253e2c; border-color:#6c966b; }
+.dark .craft-warning { background:#493922; color:#ffe1a6; }
+.dark .production-panel .production-status { background:#254d3a; color:#d5f3df; }
+.dark .production-panel .production-status.internal { background:#49365f; color:#eee0ff; }
+@media(max-width:850px) { .craft-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .craft-form-grid>:first-child { grid-column:1/-1; } }
+@media(max-width:480px) { .production-panel { padding:.8rem; } .craft-worker-heading { align-items:flex-start; flex-wrap:wrap; } }

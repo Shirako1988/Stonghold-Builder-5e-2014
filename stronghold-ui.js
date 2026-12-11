@@ -57,14 +57,17 @@ function StrongholdHousingOverview({stronghold}) {
     );
 }
 function StrongholdKitchenMode({component,onChange}) {
+    const jobs=component.jobSlots || [],internal=jobs.filter(j=>(j.productionMode || (component.classification==='industrial'?'commercial':'internal'))==='internal').length;
+    const allInternal=jobs.length?internal===jobs.length:component.classification==='social',allCommercial=jobs.length?internal===0:component.classification==='industrial';
     const modes=[{value:'social',label:'Personalversorgung',detail:'Sozialwert · Nahrung für Personal',icon:'🍲'},{value:'industrial',label:'Handelsproduktion',detail:'Industriewert · Keine Personalnahrung',icon:'⚒️'}];
     return React.createElement('div',{className:'kitchen-mode',role:'group','aria-label':`Nutzung: ${component.customName || component.name}`},
-        React.createElement('div',{className:'kitchen-mode-label'},'Nutzung der Küche'),
+        React.createElement('div',{className:'kitchen-mode-label'},`Nutzung der Küche${jobs.length?` · ${internal}/${jobs.length} Arbeitsplätze intern`:''}`),
+        React.createElement('small',null,'Alle Arbeitsplätze gemeinsam umstellen; einzelne Köche unter Bau & Aufträge zuordnen.'),
         React.createElement('div',{className:'kitchen-mode-options'},modes.map(mode=>React.createElement('button',{
-            key:mode.value,type:'button','aria-pressed':component.classification===mode.value,
+            key:mode.value,type:'button','aria-pressed':mode.value==='social'?allInternal:allCommercial,
             'aria-label':`${component.customName || component.name}: ${mode.label}`,
             onClick:()=>onChange(component.id,mode.value),className:'kitchen-mode-option'
-        },React.createElement('strong',null,React.createElement('span',{'aria-hidden':true},component.classification===mode.value?'✓':mode.icon),' ',mode.label),React.createElement('span',null,mode.detail))))
+        },React.createElement('strong',null,React.createElement('span',{'aria-hidden':true},(mode.value==='social'?allInternal:allCommercial)?'✓':mode.icon),' ',mode.label),React.createElement('span',null,mode.detail))))
     );
 }
 function StrongholdStorageBanner({stronghold}) {
@@ -130,7 +133,7 @@ function StrongholdValueBreakdown({stronghold}) {
         row('Militärischer Wert nach Boni',`${formatStrongholdNumber(s.militaryValue,2)} MV`,true),
         React.createElement('div',{className:'value-explanation'},React.createElement('strong',null,'Baupreis ≠ Festungswert. '),'Baukosten enthalten den damaligen Preisfaktor, Standort und Eilzuschlag. Der Basiswert nutzt den aktuellen Preisfaktor; die Wertboni kommen anschließend hinzu.'),
         React.createElement('details',{className:'salary-explanation'},React.createElement('summary',null,'So beeinflussen diese Werte eure Gehälter'),
-            React.createElement('p',null,`Vergleichswert = 2 × (MV + IV + ÖV) = ${formatStrongholdNumber(s.comparisonValue,2)}. Euer SV von ${formatStrongholdNumber(s.socialValue,2)} senkt die Gehälter um ${formatStrongholdNumber(s.salaryReductionPercentage,2)}% (höchstens 100%).`),
+            React.createElement('p',null,`Vergleichswert = 4 × (MV ohne Mauern + IV + ÖV) = ${formatStrongholdNumber(s.comparisonValue,2)}. Euer SV von ${formatStrongholdNumber(s.socialValue,2)} senkt die Gehälter um ${formatStrongholdNumber(s.salaryReductionPercentage,2)}% (höchstens 75%).`),
             React.createElement('p',null,`Gehälter vor Rabatt: ${formatStrongholdNumber(s.baseStaffTotalWeekly,2)} GP · danach: ${formatStrongholdNumber(s.staffTotalWeekly,2)} GP pro Woche.`)
         )
     );
